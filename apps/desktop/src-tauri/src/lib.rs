@@ -1,3 +1,4 @@
+mod satellite;
 mod tiles;
 
 use tauri::Manager;
@@ -19,8 +20,11 @@ pub fn run() {
     tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol("tiles", move |ctx, request, responder| {
             let dir = tiles_dir(ctx.app_handle());
-            pool.execute(move || responder.respond(tiles::respond(&dir, &request)));
+            let satellite = satellite::dir_or_empty(ctx.app_handle());
+            pool.execute(move || responder.respond(tiles::respond_any(&dir, &satellite, &request)));
         })
+        .manage(satellite::SatelliteState::default())
+        .invoke_handler(tauri::generate_handler![satellite::satellite_status, satellite::satellite_start, satellite::satellite_cancel])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -181,6 +181,101 @@ pub fn respond(dir: &Path, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     }
 }
 
+/// Tile sets served as `/<set>/<z>/<x>/<y>.<ext>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileSet {
+    Terrain,
+    Satellite,
+}
+
+impl TileSet {
+    fn content_type(self) -> &'static str {
+        match self {
+            TileSet::Terrain => "image/png",
+            TileSet::Satellite => "image/jpeg",
+        }
+    }
+}
+
+/// Highest zoom of both tile sets.
+pub const MAX_ZOOM: u32 = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TilePath {
+    pub set: TileSet,
+    pub z: u32,
+    pub x: u32,
+    pub y: u32,
+}
+
+/// Plain decimal integer: ASCII digits only, no sign, no leading zero, at most 8 digits.
+fn decimal(s: &str) -> Option<u32> {
+    let ok = !s.is_empty() && s.len() <= 8 && s.bytes().all(|c| c.is_ascii_digit()) && (s == "0" || !s.starts_with('0'));
+    if ok {
+        s.parse().ok()
+    } else {
+        None
+    }
+}
+
+/// Parses `/terrain/{z}/{x}/{y}.png` or `/satellite/{z}/{x}/{y}.jpg`. Anything else (other prefix, extension of the
+/// other set, non-decimal numbers, z above [`MAX_ZOOM`], x or y outside 0..2^z, extra segments, traversal) is `None`.
+pub fn parse_tile_path(path: &str) -> Option<TilePath> {
+    let mut parts = path.strip_prefix('/')?.split('/');
+    let (set, ext) = match parts.next()? {
+        "terrain" => (TileSet::Terrain, "png"),
+        "satellite" => (TileSet::Satellite, "jpg"),
+        _ => return None,
+    };
+    let (z, x, last) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let y = last.strip_suffix(ext)?.strip_suffix('.')?;
+    let (z, x, y) = (decimal(z)?, decimal(x)?, decimal(y)?);
+    (z <= MAX_ZOOM && x < (1 << z) && y < (1 << z)).then_some(TilePath { set, z, x, y })
+}
+
+/// File of a validated tile inside `root` (`<root>/<z>/<x>/<y>.<ext>`). Built from numbers only, so it cannot escape `root`.
+pub fn tile_file(root: &Path, t: &TilePath) -> PathBuf {
+    let ext = match t.set {
+        TileSet::Terrain => "png",
+        TileSet::Satellite => "jpg",
+    };
+    root.join(t.z.to_string()).join(t.x.to_string()).join(format!("{}.{ext}", t.y))
+}
+
+/// Answers a request for either tile set, else falls back to the plain-file/Range behaviour of [`respond`].
+/// `dir` is the bundled tiles directory (terrain lives in `dir/terrain`), `satellite` the downloaded tiles directory.
+/// A missing or invalid tile is an immediate empty 404.
+pub fn respond_any(dir: &Path, satellite: &Path, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let path = request.uri().path();
+    if !(path.starts_with("/terrain/") || path.starts_with("/satellite/")) {
+        return respond(dir, request);
+    }
+    if request.method() == Method::OPTIONS {
+        return empty(StatusCode::NO_CONTENT);
+    }
+    if request.method() != Method::GET {
+        return empty(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let Some(tile) = parse_tile_path(path) else {
+        return empty(StatusCode::NOT_FOUND);
+    };
+    let root = match tile.set {
+        TileSet::Terrain => dir.join("terrain"),
+        TileSet::Satellite => satellite.to_path_buf(),
+    };
+    match std::fs::read(tile_file(&root, &tile)) {
+        Ok(body) => base(StatusCode::OK)
+            .header(header::CONTENT_TYPE, tile.set.content_type())
+            .header(header::CONTENT_LENGTH, body.len())
+            .body(body)
+            .expect("static response"),
+        Err(_) => empty(StatusCode::NOT_FOUND),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +444,80 @@ mod tests {
         assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(r.body().len() as u64, MAX_CHUNK);
         assert_eq!(r.headers()["content-range"], format!("bytes 0-{}/{}", MAX_CHUNK - 1, MAX_CHUNK + 10));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn tile_paths_parse() {
+        let t = |set, z, x, y| Some(TilePath { set, z, x, y });
+        assert_eq!(parse_tile_path("/terrain/0/0/0.png"), t(TileSet::Terrain, 0, 0, 0));
+        assert_eq!(parse_tile_path("/terrain/10/163/392.png"), t(TileSet::Terrain, 10, 163, 392));
+        assert_eq!(parse_tile_path("/satellite/16/65535/0.jpg"), t(TileSet::Satellite, 16, 65535, 0));
+    }
+
+    #[test]
+    fn tile_paths_reject_everything_else() {
+        for bad in [
+            "/terrain/0/0/0.jpg",       // wrong extension
+            "/satellite/0/0/0.png",
+            "/terrain/0/0/0",
+            "/terrain/0/0/0.PNG",
+            "/terrain/0/0/0.png.jpg",
+            "/other/0/0/0.png",         // unknown prefix
+            "/terrain/17/0/0.png",      // z too high
+            "/terrain/1/2/0.png",       // x out of range
+            "/terrain/1/0/2.png",       // y out of range
+            "/satellite/16/65536/0.jpg",
+            "/terrain/a/0/0.png",       // non-numeric
+            "/terrain/0/-1/0.png",
+            "/terrain/0/+0/0.png",
+            "/terrain/01/0/0.png",      // leading zero
+            "/terrain/0/0/0x.png",
+            "/terrain//0/0.png",
+            "/terrain/0/0/.png",
+            "/terrain/99999999999/0/0.png",
+            "/terrain/../0/0.png",      // traversal
+            "/terrain/0/../0.png",
+            "/terrain/0/0/..%2F0.png",
+            "/terrain/0/0\0/0.png",
+            "/terrain/0/0/0/0.png",     // extra segment
+            "/terrain/0/0",
+            "terrain/0/0/0.png",
+            "/terrain",
+            "/",
+            "",
+        ] {
+            assert_eq!(parse_tile_path(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn serves_both_tile_sets_and_404s_fast() {
+        let root = scratch("sets");
+        let bundled = root.join("tiles");
+        let sat = root.join("sat");
+        std::fs::create_dir_all(bundled.join("terrain/2/1")).unwrap();
+        std::fs::create_dir_all(sat.join("3/4")).unwrap();
+        std::fs::write(bundled.join("terrain/2/1/1.png"), b"PNGDATA").unwrap();
+        std::fs::write(sat.join("3/4/5.jpg"), b"JPGDATA").unwrap();
+        std::fs::write(bundled.join("a.pmtiles"), b"ABCDEFG").unwrap();
+
+        let r = respond_any(&bundled, &sat, &req("GET", None, "/terrain/2/1/1.png"));
+        assert_eq!((r.status(), r.body().as_slice()), (StatusCode::OK, &b"PNGDATA"[..]));
+        assert_eq!(r.headers()["content-type"], "image/png");
+        let r = respond_any(&bundled, &sat, &req("GET", None, "/satellite/3/4/5.jpg"));
+        assert_eq!((r.status(), r.body().as_slice()), (StatusCode::OK, &b"JPGDATA"[..]));
+        assert_eq!(r.headers()["content-type"], "image/jpeg");
+
+        for missing in ["/terrain/2/1/0.png", "/satellite/3/4/6.jpg", "/satellite/17/0/0.jpg", "/terrain/../a.pmtiles", "/satellite/3/4/5.png"] {
+            let r = respond_any(&bundled, &sat, &req("GET", None, missing));
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{missing}");
+            assert!(r.body().is_empty());
+        }
+        assert_eq!(respond_any(&bundled, &sat, &req("POST", None, "/terrain/2/1/1.png")).status(), StatusCode::METHOD_NOT_ALLOWED);
+
+        // plain files keep their Range behaviour
+        let r = respond_any(&bundled, &sat, &req("GET", Some("bytes=0-2"), "/a.pmtiles"));
+        assert_eq!((r.status(), r.body().as_slice()), (StatusCode::PARTIAL_CONTENT, &b"ABC"[..]));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

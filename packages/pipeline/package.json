@@ -7,6 +7,7 @@
   "bin": { "mentalist-data": "./src/cli.ts" },
   "scripts": {
     "build-data": "node src/cli.ts",
+    "satellite-tiles": "node src/satellite-cli.ts ../../data/canon ../../apps/desktop/src-tauri/resources/satellite-tiles.json",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
