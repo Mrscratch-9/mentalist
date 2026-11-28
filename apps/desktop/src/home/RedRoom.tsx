@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Canon } from "../data/canon";
 import { formatNumber } from "../i18n/format";
+import { isMapMode, isMapStyle, type MapMode, type MapStyleId } from "../state/settings";
 import { isUiLang, translator, type StringKey, type UiLang } from "../i18n/strings";
 import { parseProgressInput, type Progress } from "../state/progress";
 import { Check, Open, SilCbi, SilJane, Smiley } from "./art";
@@ -49,6 +50,11 @@ interface Props {
   lang: UiLang;
   /** Persist the language. Returns false when it could not be saved (the UI still switches for this session). */
   onChangeLang: (next: UiLang) => boolean;
+  /** Map options (Settings). Same contract as the language: applied at once, false when it could not be saved. */
+  mapMode: MapMode;
+  mapStyle: MapStyleId;
+  onChangeMapMode: (next: MapMode) => boolean;
+  onChangeMapStyle: (next: MapStyleId) => boolean;
   /** Persist new progress. Returns an error key, or null on success. */
   onChangeProgress: (next: Progress) => "error.progressInvalid" | "error.progressSave" | null;
 }
@@ -60,7 +66,7 @@ const LEGEND_KEY = {
   hover: "legend.hover",
 } as const satisfies Record<string, StringKey>;
 
-export function RedRoom({ canon, loadError, progress, lang, onChangeLang, onChangeProgress }: Props) {
+export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMode, mapStyle, onChangeMapMode, onChangeMapStyle, onChangeProgress }: Props) {
   const t = useMemo(() => translator(lang), [lang]);
   const num = (n: number) => formatNumber(lang, n);
   // Peek is React state only: never persisted, reset on reload and on any progress change.
@@ -72,6 +78,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, onChan
   const [episode, setEpisode] = useState(String(progress.episode));
   const [formError, setFormError] = useState<StringKey | null>(null);
   const [langError, setLangError] = useState(false);
+  const [mapError, setMapError] = useState(false);
   const [mapDown, setMapDown] = useState(false);
   const [chronoOn, setChronoOn] = useState(false);
   const [chronoStep, setChronoStep] = useState(0);
@@ -210,7 +217,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, onChan
         <RedMap
           base={result?.kind === "ok" ? result.base?.position ?? null : null} pins={pins} selectedPin={pin?.id ?? null} linkedCase={caseSel}
           focus={focus} path={path} thread={red.thread} links={red.links}
-          reducedMotion={reduced} ariaLabel={t("map.aria")} onUnavailable={() => setMapDown(true)} onSelectPin={setSelPin}
+          reducedMotion={reduced} ariaLabel={t(mapMode === "3d" ? "map.aria" : "map.aria2d")} mapMode={mapMode} mapStyle={mapStyle} onUnavailable={() => setMapDown(true)} onSelectPin={setSelPin}
         />
         <div className="rr-tools rr-glass" role="group" aria-label={t("tools.aria")}>
           <button className="rr-btn" type="button" aria-pressed={chronoOn} onClick={toggleChrono}>{t("tools.chronology")}</button>
@@ -478,10 +485,39 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, onChan
                   <p className="rr-note">{t("settings.languageHelp")}</p>
                   {langError && <p className="rr-error" role="alert">{t("settings.saveError")}</p>}
                 </section>
-                {/* Phase 3: map options (2D/3D, style) go in their own section here. */}
-                <section aria-labelledby="st-more">
-                  <h3 id="st-more">{t("settings.moreHead")}</h3>
-                  <p className="rr-note">{t("settings.moreBody")}</p>
+                <section aria-labelledby="st-map">
+                  <h3 id="st-map">{t("settings.mapHead")}</h3>
+                  <div className="rr-field">
+                    <label className="rr-label" htmlFor="rr-map-mode">{t("settings.mapModeLabel")}</label>
+                    <select
+                      id="rr-map-mode" value={mapMode}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        if (isMapMode(next)) setMapError(!onChangeMapMode(next));
+                      }}
+                    >
+                      <option value="3d">{t("settings.mapMode3d")}</option>
+                      <option value="2d">{t("settings.mapMode2d")}</option>
+                    </select>
+                  </div>
+                  <div className="rr-field">
+                    <label className="rr-label" htmlFor="rr-map-style">{t("settings.mapStyleLabel")}</label>
+                    <select
+                      id="rr-map-style" value={mapStyle} aria-describedby="rr-map-style-hint"
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        if (isMapStyle(next) && next !== "satellite") setMapError(!onChangeMapStyle(next));
+                      }}
+                    >
+                      <option value="realistic">{t("settings.styleRealistic")}</option>
+                      <option value="night">{t("settings.styleNight")}</option>
+                      <option value="satellite" disabled>{t("settings.styleSatellite")}</option>
+                      <option value="board">{t("settings.styleBoard")}</option>
+                    </select>
+                  </div>
+                  <p className="rr-note" id="rr-map-style-hint">{t("settings.satelliteHint")}</p>
+                  <p className="rr-note">{t("settings.mapHelp")}</p>
+                  {mapError && <p className="rr-error" role="alert">{t("settings.mapSaveError")}</p>}
                 </section>
               </div>
             </div>

@@ -11,3 +11,6 @@ release/
 # Local data-source settings with private keys (never committed)
 data-sources.txt
 data/.cache/
+
+# bundled terrain tiles are fetched locally (apps/desktop/scripts/fetch-terrain.mjs), not committed
+apps/desktop/public/tiles/terrain/

@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
+    "terrain": "node scripts/fetch-terrain.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

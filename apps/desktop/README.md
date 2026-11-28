@@ -1,7 +1,7 @@
 # @mentalist/desktop
 
 Tauri 2 + React + Vite shell. The home is the "Red room" (`design/mentalist-home/02-red-room.html`):
-a 3D night map of California and Austin (opening on the team's current base), the progress gate, a case rail, a legend and a characters strip. The
+a 3D map (realistic by default) of California and Austin (opening on the team's current base), the progress gate, a case rail, a legend and a characters strip. The
 episode list is under the **Episodes** tab.
 
 - `pnpm dev` / `pnpm tauri dev`: run the app (`pnpm canon` compiles `public/canon.sqlite` first)
@@ -59,6 +59,20 @@ The first ranged read is checked for the `PMTiles` magic bytes, so a dev server 
 Without the file the app still works: the map shows a notice and the legend panel lists the pins.
 `maplibre-gl` is pinned to 5.24.1 on purpose: deck.gl 9.4 breaks on MapLibre 6.
 
+## Map options and terrain (T3)
+
+- Settings tab: **View** (3D default / 2D) and **Map style** (`realistic` default, `night`, `board`; `satellite` is in the type and listed but disabled until the satellite download exists). Stored with the language in `mentalist.settings.v1` (`mapMode`, `mapStyle`; invalid or unreadable values give the defaults).
+- `src/home/mapStyles.ts` builds the MapLibre style (pure, unit-tested in `mapStyles.test.ts`): `realistic` = protomaps light flavor + hillshade + (3D only) `terrain` from a raster-dem source (Terrarium encoding, maxzoom 10); `night` = the previous dark style, unchanged; `board` = paper/ink "investigation board" flavor with only place and water labels. 2D never has `fill-extrusion` or `terrain`.
+- `RedMap.tsx` switches style and mode live on the same map (`setStyle` with diff; 2D = `easeTo` pitch 0 and rotate/pitch gestures off, 3D = pitch 58 with buildings). The deck.gl overlay re-resolves its layers on `styledata`, so pins, chronology and red string persist.
+- Sprites: `public/basemap/sprites/black*` (night) and `light*` (realistic, board; protomaps v4 light sprite, same MIT-derived icons, downloaded from https://protomaps.github.io/basemaps-assets/sprites/v4/ on 2026-11-28).
+- **Terrain data** (`public/tiles/terrain/{z}/{x}/{y}.png`, 1563 tiles z0-10 over the California and Austin boxes, about 111 MiB, gitignored): run once with network, resumable (existing valid PNGs are skipped, temp file + rename, 4 concurrent):
+
+```bash
+pnpm --filter @mentalist/desktop terrain   # node scripts/fetch-terrain.mjs, source: AWS Terrain Tiles (Terrarium)
+```
+
+  Tiles URL contract: Tauri `tiles://localhost/terrain/{z}/{x}/{y}.png` (`http://tiles.localhost/terrain/...` on Windows, built from `convertFileSrc("terrain", "tiles")` plus the placeholders), browser `/tiles/terrain/{z}/{x}/{y}.png`. The Rust protocol serves it from the bundled `tiles/terrain` resource. `RedMap` probes `terrain/0/0/0.png` (PNG magic) and builds the style without terrain and hillshade when it is absent. `vite build` removes all of `dist/tiles` (terrain included). `tauri.conf.json` bundles the directory (`"../public/tiles/terrain": "tiles/terrain/"`); `build.rs` creates it when missing (an empty directory contributes no files and does not fail the build).
+
 ## CSP (`src-tauri/tauri.conf.json`)
 
 Strict by default; the only additions over the plain app policy:
@@ -74,13 +88,13 @@ Strict by default; the only additions over the plain app policy:
 
 ## Build the Windows installer
 
-Prerequisites: both map extracts present in `public/tiles/` (`california.pmtiles`, `austin.pmtiles`; they are gitignored), Rust, and the Windows toolchain. The Tauri CLI downloads the NSIS tool into its own cache on first use.
+Prerequisites: both map extracts present in `public/tiles/` and the terrain tiles (`pnpm terrain`) (`california.pmtiles`, `austin.pmtiles`; they are gitignored), Rust, and the Windows toolchain. The Tauri CLI downloads the NSIS tool into its own cache on first use.
 
 ```
 pnpm --filter @mentalist/desktop tauri build
 ```
 
-`prebuild` compiles the canon first. The only target is NSIS (no MSI): the output is `src-tauri/target/release/bundle/nsis/The Mentalist Archive_0.1.0_x64-setup.exe` (about 268 MB: it carries the app and both map extracts as the `tiles` resource). Copy that single file to the gitignored top-level `release/`; that is the only thing to hand out. The bare `mentalist.exe` does not run correctly without the `tiles/` folder next to it, so it is not distributed.
+`prebuild` compiles the canon first. The only target is NSIS (no MSI): the output is `src-tauri/target/release/bundle/nsis/The Mentalist Archive_0.1.0_x64-setup.exe` (about 268 MB before the terrain, about 380 MB with it: it carries the app, both map extracts and `tiles/terrain` as the `tiles` resource; run `pnpm terrain` first). Copy that single file to the gitignored top-level `release/`; that is the only thing to hand out. The bare `mentalist.exe` does not run correctly without the `tiles/` folder next to it, so it is not distributed.
 
 What the installer does (Spanish UI, per-user, no admin; config in `tauri.conf.json` `bundle.windows.nsis`):
 

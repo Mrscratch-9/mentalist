@@ -30,6 +30,56 @@ describe("settings store", () => {
   });
 });
 
+describe("map settings", () => {
+  it("defaults to 3d and realistic", () => {
+    const g = createSettingsStore(memoryStorage()).get();
+    expect(g.mapMode).toBe("3d");
+    expect(g.mapStyle).toBe("realistic");
+  });
+  it("persists mode and style and keeps the other fields", () => {
+    const s = memoryStorage();
+    const store = createSettingsStore(s);
+    expect(store.setLanguage("en")).toEqual({ ok: true });
+    expect(store.setMapMode("2d")).toEqual({ ok: true });
+    expect(store.setMapStyle("board")).toEqual({ ok: true });
+    expect(createSettingsStore(s).get()).toEqual({ language: "en", mapMode: "2d", mapStyle: "board" });
+    expect(store.setLanguage("es").ok).toBe(true);
+    expect(createSettingsStore(s).get()).toEqual({ language: "es", mapMode: "2d", mapStyle: "board" });
+    expect(s.getItem(PROGRESS_KEY)).toBeNull();
+  });
+  it("accepts every listed style (satellite stays in the type)", () => {
+    for (const st of ["realistic", "night", "satellite", "board"] as const) {
+      const s = memoryStorage();
+      expect(createSettingsStore(s).setMapStyle(st).ok).toBe(true);
+      expect(createSettingsStore(s).get().mapStyle).toBe(st);
+    }
+  });
+  it("falls back per field on invalid or corrupt values", () => {
+    for (const raw of ["{", "null", "[]", '{"mapMode":"4d","mapStyle":"x"}', '{"mapMode":3,"mapStyle":null}']) {
+      const s = memoryStorage();
+      s.setItem(SETTINGS_KEY, raw);
+      const g = createSettingsStore(s).get();
+      expect([g.mapMode, g.mapStyle]).toEqual(["3d", "realistic"]);
+    }
+    const s = memoryStorage();
+    s.setItem(SETTINGS_KEY, '{"language":"en","mapMode":"2d","mapStyle":"nope"}');
+    expect(createSettingsStore(s).get()).toEqual({ language: "en", mapMode: "2d", mapStyle: "realistic" });
+  });
+  it("rejects invalid input without writing, and survives throwing storage", () => {
+    const s = memoryStorage();
+    const store = createSettingsStore(s);
+    // @ts-expect-error invalid on purpose
+    expect(store.setMapMode("4d").ok).toBe(false);
+    // @ts-expect-error invalid on purpose
+    expect(store.setMapStyle("neon").ok).toBe(false);
+    expect(s.getItem(SETTINGS_KEY)).toBeNull();
+    const bad = createSettingsStore({ getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); } });
+    expect(bad.get()).toEqual({ language: "es", mapMode: "3d", mapStyle: "realistic" });
+    expect(bad.setMapMode("2d").ok).toBe(false);
+    expect(bad.setMapStyle("night").ok).toBe(false);
+  });
+});
+
 describe("progress input in Spanish", () => {
   it("accepts 'fin' like 'end' and keeps previous behaviour", () => {
     expect(parseProgressInput("2", "fin")).toEqual({ season: 2, episode: "end" });

@@ -5,11 +5,12 @@ The Mentalist Archive es una guía offline de la serie, sin conexión a internet
   The Mentalist Archive (mentalist.exe) ........ aprox. 7 MB
   Mapa de California (z0-z13) .................. aprox. 255 MB
   Mapa de Austin (z0-z13) ...................... aprox. 8 MB
+  Relieve del terreno (z0-z10) ................. aprox. 111 MB
   Base de datos de la serie (canon) ............ aprox. 1,3 MB
   Fuentes, iconos, etiquetas y logotipos ....... aprox. 6 MB
   Desinstalador ................................ menos de 1 MB
 
-Espacio total necesario: aprox. 280 MB (el instalador lo calcula y lo muestra en la página de carpeta).
+Espacio total necesario: aprox. 395 MB (el instalador lo calcula y lo muestra en la página de carpeta).
 
 En la siguiente página eliges la carpeta de instalación. Por defecto: %LOCALAPPDATA%\The Mentalist Archive. Se crea un acceso directo en el menú Inicio, y al final puedes añadir otro en el escritorio y abrir la aplicación. El desinstalador aparece en "Aplicaciones" de Windows.
 
@@ -25,6 +26,12 @@ Metadatos de episodios y personajes
 
 Mapas
   Datos de OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL) en forma de teselas vectoriales de Protomaps, almacenadas localmente. Estilo e iconos basados en Protomaps (sprites derivados de tangrams/icons, licencia MIT).
+
+Relieve
+  Terrain Tiles (Terrarium) de Mapzen, alojadas en AWS Open Data. Fuentes de elevación: SRTM, USGS 3DEP/NED, GMTED, ETOPO1 y otras; ver https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Imágenes satelitales (estilo satelital opcional, se descargan después de instalar y requieren internet)
+  USGS Imagery Only: imágenes cortesía del Servicio Geológico de EE. UU. (USGS), The National Map, dominio público.
 
 Fuentes
   Noto Sans (etiquetas del mapa), Inter y Courier Prime, bajo la licencia SIL Open Font License 1.1 (OFL).

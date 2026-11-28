@@ -26,6 +26,14 @@ export function Credits({ lang }: { lang: UiLang }) {
         <h3 id="cr-map">{t("credits.mapHead")}</h3>
         <p>{t("credits.mapBody")}</p>
       </section>
+      <section aria-labelledby="cr-terrain">
+        <h3 id="cr-terrain">{t("credits.terrainHead")}</h3>
+        <p>{t("credits.terrainBody")} <span className="rr-url">https://github.com/tilezen/joerd/blob/master/docs/attribution.md</span></p>
+      </section>
+      <section aria-labelledby="cr-satellite">
+        <h3 id="cr-satellite">{t("credits.satelliteHead")}</h3>
+        <p>{t("credits.satelliteBody")} <span className="rr-url">https://basemap.nationalmap.gov</span></p>
+      </section>
       <section aria-labelledby="cr-fonts">
         <h3 id="cr-fonts">{t("credits.fontsHead")}</h3>
         <p>{t("credits.fontsBody")}</p>

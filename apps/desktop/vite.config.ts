@@ -3,8 +3,8 @@ import react from "@vitejs/plugin-react";
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 
-// public/tiles holds the large PMTiles extract. The dev server serves it (with Range); the app bundle gets it as a
-// Tauri resource (read by the ranged tiles:// protocol), so it must not also be copied into dist and embedded in the exe.
+// public/tiles holds the large PMTiles extracts and the terrain/ tiles. The dev server serves it (with Range); the app bundle gets them as a
+// Tauri resource (read by the tiles:// protocol), so it must not also be copied into dist and embedded in the exe.
 const dropTilesFromDist = () => ({
   name: "drop-tiles-from-dist",
   apply: "build" as const,

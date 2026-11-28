@@ -5,13 +5,13 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FetchSource, PMTiles, Protocol } from "pmtiles";
-import { BLACK, layers as baseLayers } from "@protomaps/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { ArcLayer, IconLayer, PathLayer, TextLayer } from "@deck.gl/layers";
 import type { Layer } from "@deck.gl/core";
-import type { LayerSpecification } from "maplibre-gl";
 import { Glow, Landmark, Ring, Smiley, toDataUri } from "./art";
+import { buildStyle } from "./mapStyles";
 import { isPmtilesHeader } from "./pmtilesBytes";
+import type { MapMode, MapStyleId } from "../state/settings";
 import type { Pos } from "./caseMap";
 import type { PinModel } from "./viewModel";
 
@@ -39,24 +39,6 @@ const PADDING = { left: 380, right: 330, top: 120, bottom: 130 }; // downtown, S
 const TEXT = "#ece4d8";
 const GOLD = "#d9b25a";
 
-// Red is reserved for Red John: the basemap is the neutral "black" flavor with a blue-black river.
-// Label layers (streets, places, water, shields) are kept. Their fonts are the protomaps Noto Sans stacks, vendored
-// under public/basemap/fonts without spaces in the directory names, so the stacks are renamed here.
-const FONT_DIRS: Record<string, string> = {
-  "Noto Sans Regular": "NotoSans-Regular",
-  "Noto Sans Medium": "NotoSans-Medium",
-  "Noto Sans Italic": "NotoSans-Italic",
-};
-const renameFonts = <T,>(v: T): T =>
-  JSON.parse(JSON.stringify(v), (_k, x) => (typeof x === "string" && FONT_DIRS[x] ? FONT_DIRS[x] : x)) as T;
-// Same-origin URLs (Vite in the browser, the app's own asset origin in Tauri); maplibre needs absolute ones for the sprite.
-const assetUrl = (p: string) => `${window.location.origin}${p}`; // not new URL(): it would escape the {fontstack} braces
-
-const flavor = { ...BLACK, water: "#0e1a23", earth: "#121110", buildings: "#1a1715", ocean_label: "#8fa6b2",
-  // The "black" flavor's greys are too dim on the night map: lighter labels, dark halos stay.
-  roads_label_minor: "#a39b90", roads_label_major: "#bdb4a7", address_label: "#8a8279",
-  subplace_label: "#9b9387", city_label: "#d6cdc0", state_label: "#8a8279", country_label: "#a39b90",
-};
 
 // Icons go to deck.gl as one pre-decoded canvas atlas (iconAtlas + iconMapping), never as URLs: deck would
 // fetch() a data: URL, which would need data: in connect-src. <img src="data:..."> only needs img-src data:.
@@ -109,9 +91,38 @@ function loadAtlas(): Promise<Atlas> {
 
 /** Tauri serves the bundled file through the ranged `tiles://` protocol (src-tauri/src/tiles.rs); a browser uses the Vite static server, which also honors Range. */
 function tilesUrl(file: string): string {
-  const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-  return inTauri ? convertFileSrc(file, "tiles") : new URL(`/tiles/${file}`, window.location.href).href;
+  return inTauri() ? convertFileSrc(file, "tiles") : new URL(`/tiles/${file}`, window.location.href).href;
 }
+
+const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+/**
+ * Terrarium template. Tauri: `tiles://localhost/terrain/{z}/{x}/{y}.png` (`http://tiles.localhost/...` on Windows), built from
+ * convertFileSrc("terrain", "tiles") plus the placeholders, because convertFileSrc would percent-encode `{z}`. Browser: `/tiles/terrain/...`.
+ */
+function terrainTemplate(): string {
+  const root = inTauri() ? convertFileSrc("terrain", "tiles") : new URL("/tiles/terrain", window.location.href).href;
+  return `${root}/{z}/{x}/{y}.png`;
+}
+
+let terrainProbe: Promise<string | null> | null = null;
+/** The bundled terrain is optional: probe the z0 tile (PNG magic; a dev server answers a missing file with index.html) and drop terrain when absent. */
+function probeTerrain(): Promise<string | null> {
+  terrainProbe ??= (async () => {
+    try {
+      const template = terrainTemplate();
+      const res = await fetch(template.replace("{z}", "0").replace("{x}", "0").replace("{y}", "0"));
+      if (!res.ok) return null;
+      const b = new Uint8Array(await res.arrayBuffer());
+      return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? template : null;
+    } catch {
+      return null;
+    }
+  })();
+  return terrainProbe;
+}
+
+const PITCH_3D = 58;
+const BEARING_3D = -18;
 
 let protocol: Protocol | null = null;
 const tiles = new Map<string, Promise<string>>();
@@ -141,32 +152,6 @@ function registerTiles(file: string): Promise<string> {
   return p;
 }
 
-/** The same night style per source: protomaps layers with ids prefixed by the source, one shared background, plus 3D buildings. */
-function sourceLayers(id: string): LayerSpecification[] {
-  const all = baseLayers(id, flavor, { lang: "en" })
-    .filter((l) => l.type !== "background" || id === SOURCES[0]?.id)
-    .map((l) => renameFonts({ ...l, id: `${id}:${l.id}` }) as LayerSpecification);
-  // Labels are drawn above the 3D buildings so street and place names are never hidden by extrusions.
-  const labels = all.filter((l) => l.type === "symbol");
-  return [
-    ...all.filter((l) => l.type !== "symbol"),
-    buildings3d(id),
-    ...labels,
-  ];
-}
-const buildings3d = (id: string): LayerSpecification => ({
-    id: `${id}:buildings-3d`,
-    type: "fill-extrusion",
-    source: id,
-    "source-layer": "buildings",
-    paint: {
-      "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "height"], 8], 0, "#2c2825", 40, "#3b3531", 120, "#4d453e"],
-      "fill-extrusion-height": ["coalesce", ["get", "height"], 8],
-      "fill-extrusion-base": ["coalesce", ["get", "min_height"], 0],
-      "fill-extrusion-opacity": 0.92,
-    },
-  });
-
 interface Props {
   pins: PinModel[];
   selectedPin: string | null;
@@ -183,11 +168,14 @@ interface Props {
   /** Red string: chronological thread and links between cases; drawn over any basemap style. */
   thread: Pos[];
   links: { from: Pos; to: Pos }[];
+  /** 3D (tilted, buildings, terrain) or flat 2D; switches live without remounting. */
+  mapMode: MapMode;
+  mapStyle: MapStyleId;
   onUnavailable: () => void;
   onSelectPin: (id: string) => void;
 }
 
-export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel, base, focus, path, thread, links, onUnavailable, onSelectPin }: Props) {
+export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel, base, focus, path, thread, links, mapMode, mapStyle, onUnavailable, onSelectPin }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
   const [ready, setReady] = useState(false);
@@ -203,11 +191,15 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
   const center = base ?? SACRAMENTO;
   const centerRef = useRef(center);
   centerRef.current = center;
+  // What the live style switch needs: the sources that answered and the terrain template (null when not bundled).
+  const styleCtx = useRef<{ sources: { id: string; url: string }[]; terrainUrl: string | null } | null>(null);
+  const look = useRef({ mapMode, mapStyle });
+  look.current = { mapMode, mapStyle };
 
   useEffect(() => {
     let cancelled = false;
     let map: maplibregl.Map | null = null;
-    Promise.allSettled(SOURCES.map((src) => registerTiles(src.file))).then((results) => {
+    Promise.all([Promise.allSettled(SOURCES.map((src) => registerTiles(src.file))), probeTerrain()]).then(([results, terrainUrl]) => {
       if (cancelled || !box.current) return;
       // One missing extract must not break the other: only the sources that answered join the style.
       const ok = SOURCES.flatMap((src, i) => {
@@ -218,24 +210,23 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
         onFail.current();
         return;
       }
+      styleCtx.current = { sources: ok, terrainUrl };
+      const is3d = look.current.mapMode === "3d";
       map = new maplibregl.Map({
         container: box.current,
         center: centerRef.current,
         zoom: 14.3,
-        pitch: 58,
-        bearing: -18,
-        maxPitch: 70,
+        pitch: is3d ? PITCH_3D : 0,
+        bearing: is3d ? BEARING_3D : 0,
+        maxPitch: is3d ? 70 : 0,
+        dragRotate: is3d,
+        touchPitch: is3d,
+        pitchWithRotate: is3d,
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
         maxBounds: PAN_BOUNDS,
         attributionControl: { compact: true },
-        style: {
-          version: 8,
-          glyphs: assetUrl("/basemap/fonts/{fontstack}/{range}.pbf"),
-          sprite: assetUrl("/basemap/sprites/black"),
-          sources: Object.fromEntries(ok.map((o) => [o.id, { type: "vector" as const, url: o.url, attribution: "© OpenStreetMap, Protomaps" }])),
-          layers: ok.flatMap((o) => sourceLayers(o.id)),
-        },
+        style: buildStyle({ ...look.current, sources: ok, origin: window.location.origin, terrainUrl }),
       });
       mapRef.current = map;
       map.setPadding(PADDING);
@@ -334,6 +325,29 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [ready, atlas, build, reducedMotion]);
+
+  // Settings changed the style or the 2D/3D mode: switch live on the same map (no remount). setStyle diffs against the current
+  // style where it can. The deck.gl overlay is a custom layer inside the style: it re-resolves its layers on `styledata`
+  // (and on every animation frame), so pins, chronology and red string come back after the switch.
+  const applied = useRef(look.current);
+  useEffect(() => {
+    const m = mapRef.current;
+    const ctx = styleCtx.current;
+    if (!m || !ctx || (applied.current.mapMode === mapMode && applied.current.mapStyle === mapStyle)) return;
+    const modeChanged = applied.current.mapMode !== mapMode;
+    applied.current = { mapMode, mapStyle };
+    m.setStyle(buildStyle({ mapMode, mapStyle, sources: ctx.sources, origin: window.location.origin, terrainUrl: ctx.terrainUrl }), { diff: true });
+    if (modeChanged) {
+      const is3d = mapMode === "3d";
+      // Lower the pitch ceiling only after the flat camera is reached: setMaxPitch clamps the current pitch at once.
+      if (is3d) m.setMaxPitch(70);
+      else m.once("moveend", () => look.current.mapMode === "2d" && m.setMaxPitch(0));
+      for (const h of [m.dragRotate, m.touchPitch]) (is3d ? h.enable() : h.disable());
+      const camera = { pitch: is3d ? PITCH_3D : 0, bearing: is3d ? BEARING_3D : 0 };
+      if (reduced.current) m.jumpTo(camera);
+      else m.easeTo({ ...camera, duration: 900, essential: false });
+    }
+  }, [mapMode, mapStyle]);
 
   // Progress or peek moved the base (Sacramento -> Austin): re-centre there. Nothing happens on the first run (no map yet).
   useEffect(() => {

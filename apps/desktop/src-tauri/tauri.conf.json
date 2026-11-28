@@ -21,7 +21,7 @@
   },
   "bundle": {
     "active": true,
-    "resources": { "../public/tiles/california.*": "tiles/", "../public/tiles/austin.*": "tiles/" },
+    "resources": { "../public/tiles/california.*": "tiles/", "../public/tiles/austin.*": "tiles/", "../public/tiles/terrain": "tiles/terrain/" },
     "targets": ["nsis"],
     "licenseFile": "installer/que-se-instala.txt",
     "publisher": "The Mentalist Archive",

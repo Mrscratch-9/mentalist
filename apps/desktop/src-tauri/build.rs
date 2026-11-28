@@ -10,6 +10,12 @@ fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/tiles");
     println!("cargo:rerun-if-changed={}", dir.display());
     let _ = std::fs::create_dir_all(&dir);
+    // Terrain tiles (`public/tiles/terrain/{z}/{x}/{y}.png`, gitignored, see scripts/fetch-terrain.mjs) are bundled as a
+    // directory resource. An empty directory contributes no files and does not fail the build, so only the directory
+    // has to exist; without tiles the map simply has no relief.
+    let terrain = dir.join("terrain");
+    println!("cargo:rerun-if-changed={}", terrain.display());
+    let _ = std::fs::create_dir_all(&terrain);
     for name in EXTRACTS {
         let extract = dir.join(format!("{name}.pmtiles"));
         println!("cargo:rerun-if-changed={}", extract.display());
