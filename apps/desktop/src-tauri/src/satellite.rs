@@ -24,6 +24,10 @@ const RETRIES: u32 = 2;
 const MAX_TILE_BYTES: usize = 1024 * 1024;
 const EMIT_EVERY: Duration = Duration::from_millis(250);
 pub const PROGRESS_EVENT: &str = "satellite-progress";
+/// Consecutive failed tiles after which the job stops and reports [`OFFLINE`] (no internet or service unreachable).
+const OFFLINE_AFTER: u64 = 8;
+/// `Status::last_error` value when the job stopped because the network looks down.
+pub const OFFLINE: &str = "offline";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tile {
@@ -74,6 +78,11 @@ pub fn target_path(root: &Path, t: Tile) -> PathBuf {
     root.join(t.z.to_string()).join(t.x.to_string()).join(format!("{}.jpg", t.y))
 }
 
+/// `<root>/<z>/<x>/<y>.none`: empty marker for a tile the service has no imagery for, so it is settled and not asked again.
+fn marker_path(root: &Path, t: Tile) -> PathBuf {
+    target_path(root, t).with_extension("none")
+}
+
 /// USGS order is `{z}/{y}/{x}`.
 pub fn tile_url(t: Tile) -> String {
     format!("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{}/{}/{}", t.z, t.y, t.x)
@@ -107,7 +116,7 @@ pub struct Status {
     pub bytes_on_disk: u64,
     pub running: bool,
     pub last_error: Option<String>,
-    /// Tiles the service has no imagery for (404) in the current run.
+    /// Tiles the service has no imagery for (marker on disk).
     pub no_imagery: u64,
     /// Tiles that failed after their retries in the current run.
     pub failed: u64,
@@ -121,7 +130,20 @@ struct Inner {
     bytes: AtomicU64,
     no_imagery: AtomicU64,
     failed: AtomicU64,
+    /// Consecutive failed tiles; reset by any success or "no imagery".
+    failed_in_a_row: AtomicU64,
+    /// A start arrived while the cancelled job was still winding down: the worker runs the job again.
+    restart: AtomicBool,
+    /// Serialises [`Inner::begin`] and [`Inner::finish`].
+    control: Mutex<()>,
     last_error: Mutex<Option<String>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Begin {
+    Spawn,
+    Restart,
+    AlreadyRunning,
 }
 
 /// Managed Tauri state.
@@ -141,16 +163,81 @@ impl Inner {
         }
     }
 
+    /// Keeps [`OFFLINE`] once set (tiles still in flight must not overwrite it).
     fn set_error(&self, msg: String) {
         if let Ok(mut e) = self.last_error.lock() {
-            *e = Some(msg);
+            if e.as_deref() != Some(OFFLINE) {
+                *e = Some(msg);
+            }
+        }
+    }
+
+    fn reset_run(&self) {
+        self.cancel.store(false, SeqCst);
+        self.failed.store(0, SeqCst);
+        self.failed_in_a_row.store(0, SeqCst);
+        if let Ok(mut e) = self.last_error.lock() {
+            *e = None;
+        }
+    }
+
+    fn control(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.control.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A start request: begin a job, remember a restart if the cancelled one is still ending, or ignore it.
+    fn begin(&self) -> Begin {
+        let _g = self.control();
+        if !self.running.load(SeqCst) {
+            self.running.store(true, SeqCst);
+            self.reset_run();
+            Begin::Spawn
+        } else if self.cancel.load(SeqCst) {
+            self.restart.store(true, SeqCst);
+            Begin::Restart
+        } else {
+            Begin::AlreadyRunning
+        }
+    }
+
+    /// Called by the worker when a job ends: `true` = run it again (a restart was requested), else `running` is cleared.
+    fn finish(&self) -> bool {
+        let _g = self.control();
+        if self.restart.swap(false, SeqCst) {
+            self.reset_run();
+            true
+        } else {
+            self.running.store(false, SeqCst);
+            false
         }
     }
 }
 
-/// Counts valid files already on disk: `(present, bytes)`.
-fn scan(root: &Path, list: &[Tile]) -> (u64, u64) {
-    list.iter().filter_map(|t| existing_size(&target_path(root, *t))).fold((0, 0), |(n, b), len| (n + 1, b + len))
+/// What is on disk for the list.
+#[derive(Debug, Default, PartialEq)]
+struct Scan {
+    present: u64,
+    bytes: u64,
+    no_imagery: u64,
+}
+
+/// Counts valid tile files and "no imagery" markers already on disk.
+fn scan(root: &Path, list: &[Tile]) -> Scan {
+    let mut out = Scan::default();
+    for t in list {
+        if let Some(len) = existing_size(&target_path(root, *t)) {
+            out.present += 1;
+            out.bytes += len;
+        } else if marker_path(root, *t).is_file() {
+            out.no_imagery += 1;
+        }
+    }
+    out
+}
+
+/// A tile is settled when it has a valid file or a "no imagery" marker.
+fn is_settled(root: &Path, t: Tile) -> bool {
+    existing_size(&target_path(root, t)).is_some() || marker_path(root, t).is_file()
 }
 
 enum Fetch {
@@ -220,25 +307,24 @@ fn write_atomic(path: &Path, body: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// Runs the job on the calling thread (plus 4 workers). `emit` gets the status, throttled to ~4 per second.
-fn run_job(inner: &Inner, root: &Path, list: &[Tile], emit: &(dyn Fn(Status) + Sync)) {
-    let total = list.len() as u64;
-    let (present, bytes) = scan(root, list);
-    inner.present.store(present, SeqCst);
-    inner.bytes.store(bytes, SeqCst);
-    let todo: Vec<Tile> = list.iter().copied().filter(|t| existing_size(&target_path(root, *t)).is_none()).collect();
-    let client = match reqwest::blocking::Client::builder()
+fn client() -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30))
         .build()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            inner.set_error(format!("client: {e}"));
-            return;
-        }
-    };
+        .map_err(|e| format!("client: {e}"))
+}
+
+/// Runs the job on the calling thread (plus 4 workers). `fetch_tile` gets each unsettled tile; `emit` gets the
+/// status, throttled to ~4 per second.
+fn run_job(inner: &Inner, root: &Path, list: &[Tile], fetch_tile: &(dyn Fn(Tile) -> Fetch + Sync), emit: &(dyn Fn(Status) + Sync)) {
+    let total = list.len() as u64;
+    let found = scan(root, list);
+    inner.present.store(found.present, SeqCst);
+    inner.bytes.store(found.bytes, SeqCst);
+    inner.no_imagery.store(found.no_imagery, SeqCst);
+    let todo: Vec<Tile> = list.iter().copied().filter(|t| !is_settled(root, *t)).collect();
     let next = AtomicUsize::new(0);
     let last_emit = Mutex::new(Instant::now() - EMIT_EVERY);
     let tick = || {
@@ -247,6 +333,14 @@ fn run_job(inner: &Inner, root: &Path, list: &[Tile], emit: &(dyn Fn(Status) + S
                 *last = Instant::now();
                 emit(inner.status(total));
             }
+        }
+    };
+    let fail = |msg: String| {
+        inner.failed.fetch_add(1, SeqCst);
+        inner.set_error(msg);
+        if inner.failed_in_a_row.fetch_add(1, SeqCst) + 1 >= OFFLINE_AFTER {
+            inner.set_error(OFFLINE.into());
+            inner.cancel.store(true, SeqCst);
         }
     };
     std::thread::scope(|s| {
@@ -258,24 +352,26 @@ fn run_job(inner: &Inner, root: &Path, list: &[Tile], emit: &(dyn Fn(Status) + S
                 if inner.cancel.load(SeqCst) {
                     return;
                 }
-                match fetch(inner, &client, t) {
+                let fetched = fetch_tile(t);
+                // The network answered: reset before the (slower) disk write so concurrent failures cannot outrun it.
+                if matches!(fetched, Fetch::Done(_) | Fetch::NoImagery) {
+                    inner.failed_in_a_row.store(0, SeqCst);
+                }
+                match fetched {
                     Fetch::Done(body) => match write_atomic(&target_path(root, t), &body) {
                         Ok(()) => {
                             inner.present.fetch_add(1, SeqCst);
                             inner.bytes.fetch_add(body.len() as u64, SeqCst);
                         }
-                        Err(e) => {
-                            inner.failed.fetch_add(1, SeqCst);
-                            inner.set_error(format!("write: {e}"));
-                        }
+                        Err(e) => fail(format!("write: {e}")),
                     },
-                    Fetch::NoImagery => {
-                        inner.no_imagery.fetch_add(1, SeqCst);
-                    }
-                    Fetch::Failed(msg) => {
-                        inner.failed.fetch_add(1, SeqCst);
-                        inner.set_error(msg);
-                    }
+                    Fetch::NoImagery => match write_atomic(&marker_path(root, t), &[]) {
+                        Ok(()) => {
+                            inner.no_imagery.fetch_add(1, SeqCst);
+                        }
+                        Err(e) => fail(format!("write: {e}")),
+                    },
+                    Fetch::Failed(msg) => fail(msg),
                     Fetch::Cancelled => return,
                 }
                 tick();
@@ -284,12 +380,16 @@ fn run_job(inner: &Inner, root: &Path, list: &[Tile], emit: &(dyn Fn(Status) + S
     });
 }
 
-/// Clears `running` even if the job panics.
-struct RunGuard(Arc<Inner>);
+/// Clears `running` and `restart` if the worker panics before [`Inner::finish`] ends the job.
+struct RunGuard(Arc<Inner>, bool);
 
 impl Drop for RunGuard {
     fn drop(&mut self) {
-        self.0.running.store(false, SeqCst);
+        if !self.1 {
+            let _g = self.0.control();
+            self.0.restart.store(false, SeqCst);
+            self.0.running.store(false, SeqCst);
+        }
     }
 }
 
@@ -297,9 +397,9 @@ fn satellite_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map(|d| d.join("satellite")).map_err(|e| e.to_string())
 }
 
-/// Folder the `tiles://satellite/...` requests read (empty path when the data dir is unknown: every tile is a 404).
-pub fn dir_or_empty(app: &tauri::AppHandle) -> PathBuf {
-    satellite_dir(app).unwrap_or_default()
+/// Folder the `tiles://satellite/...` requests read; `None` when the data dir is unknown (every tile is a 404).
+pub fn dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    satellite_dir(app).ok()
 }
 
 #[tauri::command]
@@ -308,36 +408,39 @@ pub async fn satellite_status(app: tauri::AppHandle, state: tauri::State<'_, Sat
     if state.0.running.load(SeqCst) {
         return Ok(state.0.status(list.len() as u64));
     }
-    let (present, bytes) = scan(&satellite_dir(&app)?, list);
-    state.0.present.store(present, SeqCst);
-    state.0.bytes.store(bytes, SeqCst);
+    let found = scan(&satellite_dir(&app)?, list);
+    state.0.present.store(found.present, SeqCst);
+    state.0.bytes.store(found.bytes, SeqCst);
+    state.0.no_imagery.store(found.no_imagery, SeqCst);
     Ok(state.0.status(list.len() as u64))
 }
 
-/// Starts the download; if one is already running it just returns its status.
+/// Starts the download; if one is already running it just returns its status (a start right after a cancel restarts it).
 #[tauri::command]
 pub async fn satellite_start(app: tauri::AppHandle, state: tauri::State<'_, SatelliteState>) -> Result<Status, String> {
     let list = tiles()?;
     let root = satellite_dir(&app)?;
     let inner = state.0.clone();
-    if inner.running.swap(true, SeqCst) {
+    if inner.begin() != Begin::Spawn {
         return Ok(inner.status(list.len() as u64));
-    }
-    inner.cancel.store(false, SeqCst);
-    inner.no_imagery.store(0, SeqCst);
-    inner.failed.store(0, SeqCst);
-    if let Ok(mut e) = inner.last_error.lock() {
-        *e = None;
     }
     let started = inner.status(list.len() as u64);
     std::thread::spawn(move || {
-        let _guard = RunGuard(inner.clone());
+        let mut guard = RunGuard(inner.clone(), false);
         let total = list.len() as u64;
         let emit = |s: Status| {
             let _ = app.emit(PROGRESS_EVENT, s);
         };
-        run_job(&inner, &root, list, &emit);
-        inner.running.store(false, SeqCst);
+        loop {
+            match client() {
+                Ok(client) => run_job(&inner, &root, list, &|t| fetch(&inner, &client, t), &emit),
+                Err(e) => inner.set_error(e),
+            }
+            if !inner.finish() {
+                break;
+            }
+        }
+        guard.1 = true;
         emit(inner.status(total));
     });
     Ok(started)
@@ -429,12 +532,91 @@ mod tests {
         let list = [Tile { z: 1, x: 0, y: 0 }, Tile { z: 1, x: 1, y: 0 }, Tile { z: 1, x: 0, y: 1 }];
         write_atomic(&target_path(&root, list[0]), &[0xFF, 0xD8, 1, 2, 3]).unwrap();
         write_atomic(&target_path(&root, list[1]), b"<html>not an image</html>").unwrap();
-        assert_eq!(scan(&root, &list), (1, 5));
+        assert_eq!(scan(&root, &list), Scan { present: 1, bytes: 5, no_imagery: 0 });
         assert!(!target_path(&root, list[0]).with_extension("jpg.tmp").exists());
         // overwriting an existing file works
         write_atomic(&target_path(&root, list[0]), &[0xFF, 0xD8, 9, 9, 9, 9]).unwrap();
-        assert_eq!(scan(&root, &list), (1, 6));
+        assert_eq!(scan(&root, &list), Scan { present: 1, bytes: 6, no_imagery: 0 });
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("mentalist-sat-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        root
+    }
+
+    fn row(n: u32) -> Vec<Tile> {
+        (0..n).map(|x| Tile { z: 10, x, y: 0 }).collect()
+    }
+
+    #[test]
+    fn no_imagery_is_remembered_so_the_set_completes_and_resume_asks_nothing() {
+        let root = scratch("none");
+        let list = row(5);
+        let calls = AtomicUsize::new(0);
+        let fake = |t: Tile| {
+            calls.fetch_add(1, SeqCst);
+            if t.x == 2 { Fetch::NoImagery } else { Fetch::Done(vec![0xFF, 0xD8, 1, 2]) }
+        };
+        let inner = Inner::default();
+        run_job(&inner, &root, &list, &fake, &|_| {});
+        assert_eq!(calls.load(SeqCst), 5);
+        let st = inner.status(5);
+        assert_eq!((st.present, st.no_imagery, st.failed), (4, 1, 0));
+        assert_eq!(scan(&root, &list), Scan { present: 4, bytes: 16, no_imagery: 1 });
+        // a second run (resume) finds everything settled on disk
+        let inner = Inner::default();
+        run_job(&inner, &root, &list, &fake, &|_| {});
+        assert_eq!(calls.load(SeqCst), 5);
+        assert_eq!(inner.status(5).no_imagery, 1);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn offline_stops_the_job_early_with_an_offline_error() {
+        let root = scratch("offline");
+        let list = row(200);
+        let calls = AtomicUsize::new(0);
+        let fake = |_t: Tile| {
+            calls.fetch_add(1, SeqCst);
+            Fetch::Failed("network: unreachable".into())
+        };
+        let inner = Inner::default();
+        run_job(&inner, &root, &list, &fake, &|_| {});
+        assert!(calls.load(SeqCst) <= (OFFLINE_AFTER as usize) + CONCURRENCY, "{} calls", calls.load(SeqCst));
+        assert_eq!(inner.status(200).last_error.as_deref(), Some(OFFLINE));
+        assert_eq!(scan(&root, &list).present, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_success_resets_the_offline_count() {
+        let root = scratch("flaky");
+        let list = row(60);
+        let fake = |t: Tile| if t.x % 4 == 0 { Fetch::Done(vec![0xFF, 0xD8, 1, 2]) } else { Fetch::Failed("http 500".into()) };
+        let inner = Inner::default();
+        run_job(&inner, &root, &list, &fake, &|_| {});
+        let st = inner.status(60);
+        assert_eq!((st.present, st.failed), (15, 45));
+        assert_ne!(st.last_error.as_deref(), Some(OFFLINE));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn start_right_after_cancel_restarts_instead_of_being_lost() {
+        let inner = Inner::default();
+        assert_eq!(inner.begin(), Begin::Spawn);
+        assert_eq!(inner.begin(), Begin::AlreadyRunning);
+        inner.cancel.store(true, SeqCst);
+        // the old job is still winding down: the click is kept as a restart
+        assert_eq!(inner.begin(), Begin::Restart);
+        assert!(inner.finish(), "the worker runs the job again");
+        assert!(!inner.cancel.load(SeqCst));
+        assert!(inner.running.load(SeqCst));
+        assert!(!inner.finish(), "then it ends");
+        assert!(!inner.running.load(SeqCst));
+        assert_eq!(inner.begin(), Begin::Spawn);
     }
 
     /// Manual: `cargo test live -- --ignored --nocapture` downloads 20 real tiles (needs network) into a temp dir.
@@ -445,12 +627,13 @@ mod tests {
         let sample: Vec<Tile> = list.iter().copied().filter(|t| t.z == 10).step_by(37).take(20).collect();
         let root = std::env::temp_dir().join(format!("mentalist-sat-live-{}", std::process::id()));
         let inner = Inner::default();
-        run_job(&inner, &root, &sample, &|_| {});
+        let client = client().unwrap();
+        run_job(&inner, &root, &sample, &|t| fetch(&inner, &client, t), &|_| {});
         let st = inner.status(sample.len() as u64);
         println!("{st:?}");
         assert_eq!(st.present + st.no_imagery, 20, "{st:?}");
         assert!(st.present > 0);
-        assert_eq!(scan(&root, &sample).0, st.present);
+        assert_eq!(scan(&root, &sample).present, st.present);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

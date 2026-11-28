@@ -5,7 +5,7 @@ import type { Result, StorageAdapter } from "./progress";
 export const SETTINGS_KEY = "mentalist.settings.v1";
 
 export type MapMode = "3d" | "2d";
-/** "satellite" is part of the type; the Settings tab only enables it once the satellite download exists. */
+/** "satellite" shows the downloaded USGS imagery (Settings has the download panel). */
 export type MapStyleId = "realistic" | "night" | "satellite" | "board";
 export const MAP_STYLES: readonly MapStyleId[] = ["realistic", "night", "satellite", "board"];
 export const DEFAULT_MAP_MODE: MapMode = "3d";

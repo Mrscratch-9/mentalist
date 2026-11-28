@@ -3,8 +3,9 @@ import { MAP_STYLES } from "../state/settings";
 import { TERRAIN_MAX_ZOOM, buildStyle, type StyleOptions } from "./mapStyles";
 
 const TERRAIN = "tiles://localhost/terrain/{z}/{x}/{y}.png";
+const SAT = "tiles://localhost/satellite/{z}/{x}/{y}.jpg";
 const base = (over: Partial<StyleOptions> = {}): StyleOptions => ({
-  mapStyle: "realistic", mapMode: "3d", origin: "https://app.test", terrainUrl: TERRAIN,
+  mapStyle: "realistic", mapMode: "3d", origin: "https://app.test", terrainUrl: TERRAIN, satelliteUrl: SAT,
   sources: [{ id: "california", url: "pmtiles://c" }, { id: "austin", url: "pmtiles://a" }],
   ...over,
 });
@@ -110,9 +111,62 @@ describe("buildStyle", () => {
     expect(JSON.stringify(bg(board))).not.toBe(JSON.stringify(bg(real)));
   });
 
-  it("satellite builds a valid style until its imagery is wired (realistic look)", () => {
+  it("satellite puts a raster source over the realistic vector base", () => {
     const s = buildStyle(base({ mapStyle: "satellite" }));
-    expect(s.layers.length).toBeGreaterThan(0);
+    expect(s.sources["satellite"]).toEqual({
+      type: "raster", tiles: [SAT], tileSize: 256, maxzoom: 16, attribution: "Imagery: USGS The National Map",
+    });
+    expect(s.sources["california"]).toMatchObject({ type: "vector" });
+    expect(String(s.sprite)).toMatch(/sprites\/light$/);
+    const bg = (st: Built) => JSON.stringify(st.layers.find((l) => l.type === "background"));
+    expect(bg(s)).toBe(bg(buildStyle(base())));
+  });
+
+  it("satellite draws the imagery above every non-symbol layer and under every label", () => {
+    const s = buildStyle(base({ mapStyle: "satellite" }));
+    const at = s.layers.findIndex((l) => l.id === "satellite");
+    expect(s.layers[at]).toMatchObject({ type: "raster", source: "satellite" });
+    const last = (f: (t: string) => boolean) => s.layers.map((l) => f(l.type)).lastIndexOf(true);
+    expect(at).toBeGreaterThan(last((t) => t !== "symbol" && t !== "raster"));
+    const firstLabel = s.layers.findIndex((l) => l.type === "symbol");
+    expect(firstLabel).toBeGreaterThan(at);
+    expect(s.layers.slice(at + 1).every((l) => l.type === "symbol")).toBe(true);
+  });
+
+  it("satellite has no 3D buildings and no hillshade, in 3D and 2D", () => {
+    for (const mapMode of ["3d", "2d"] as const) {
+      const s = buildStyle(base({ mapStyle: "satellite", mapMode }));
+      expect(types(s), mapMode).not.toContain("fill-extrusion");
+      expect(types(s), mapMode).not.toContain("hillshade");
+      expect(s.sources["terrain-hillshade"], mapMode).toBeUndefined();
+    }
+  });
+
+  it("satellite 3D keeps the terrain like realistic; 2D has none", () => {
+    const s3 = buildStyle(base({ mapStyle: "satellite" }));
+    expect(s3.terrain).toMatchObject({ source: "terrain" });
+    expect(s3.sources["terrain"]).toMatchObject({ type: "raster-dem", tiles: [TERRAIN] });
+    expect(buildStyle(base({ mapStyle: "satellite", mapMode: "2d" })).terrain).toBeUndefined();
+    expect(buildStyle(base({ mapStyle: "satellite", terrainUrl: null })).terrain).toBeUndefined();
+  });
+
+  it("satellite keeps the labels of the realistic look", () => {
+    const labels = (s: Built) => s.layers.filter((l) => l.type === "symbol").length;
+    expect(labels(buildStyle(base({ mapStyle: "satellite" })))).toBe(labels(buildStyle(base())));
+  });
+
+  it("without a satellite URL the satellite style is just the realistic vector map (no raster)", () => {
+    const s = buildStyle(base({ mapStyle: "satellite", satelliteUrl: null }));
+    expect(s.sources["satellite"]).toBeUndefined();
+    expect(types(s)).not.toContain("raster");
     expect(s.sources["california"]).toBeDefined();
+  });
+
+  it("the other styles never get the satellite raster, even with a URL", () => {
+    for (const mapStyle of MAP_STYLES.filter((m) => m !== "satellite")) {
+      const s = buildStyle(base({ mapStyle }));
+      expect(s.sources["satellite"], mapStyle).toBeUndefined();
+      expect(types(s), mapStyle).not.toContain("raster");
+    }
   });
 });

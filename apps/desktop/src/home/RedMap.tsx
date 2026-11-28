@@ -10,6 +10,7 @@ import { ArcLayer, IconLayer, PathLayer, TextLayer } from "@deck.gl/layers";
 import type { Layer } from "@deck.gl/core";
 import { Glow, Landmark, Ring, Smiley, toDataUri } from "./art";
 import { buildStyle } from "./mapStyles";
+import { inTauri } from "./satellite";
 import { isPmtilesHeader } from "./pmtilesBytes";
 import type { MapMode, MapStyleId } from "../state/settings";
 import type { Pos } from "./caseMap";
@@ -94,7 +95,6 @@ function tilesUrl(file: string): string {
   return inTauri() ? convertFileSrc(file, "tiles") : new URL(`/tiles/${file}`, window.location.href).href;
 }
 
-const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 /**
  * Terrarium template. Tauri: `tiles://localhost/terrain/{z}/{x}/{y}.png` (`http://tiles.localhost/...` on Windows), built from
  * convertFileSrc("terrain", "tiles") plus the placeholders, because convertFileSrc would percent-encode `{z}`. Browser: `/tiles/terrain/...`.
@@ -102,6 +102,11 @@ const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in 
 function terrainTemplate(): string {
   const root = inTauri() ? convertFileSrc("terrain", "tiles") : new URL("/tiles/terrain", window.location.href).href;
   return `${root}/{z}/{x}/{y}.png`;
+}
+
+/** Downloaded USGS tiles: `tiles://localhost/satellite/{z}/{x}/{y}.jpg` in the desktop app (same placeholder rule as the terrain); null in the browser. */
+function satelliteTemplate(): string | null {
+  return inTauri() ? `${convertFileSrc("satellite", "tiles")}/{z}/{x}/{y}.jpg` : null;
 }
 
 let terrainProbe: Promise<string | null> | null = null;
@@ -192,7 +197,7 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
   const centerRef = useRef(center);
   centerRef.current = center;
   // What the live style switch needs: the sources that answered and the terrain template (null when not bundled).
-  const styleCtx = useRef<{ sources: { id: string; url: string }[]; terrainUrl: string | null } | null>(null);
+  const styleCtx = useRef<{ sources: { id: string; url: string }[]; terrainUrl: string | null; satelliteUrl: string | null } | null>(null);
   const look = useRef({ mapMode, mapStyle });
   look.current = { mapMode, mapStyle };
 
@@ -210,7 +215,7 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
         onFail.current();
         return;
       }
-      styleCtx.current = { sources: ok, terrainUrl };
+      styleCtx.current = { sources: ok, terrainUrl, satelliteUrl: satelliteTemplate() };
       const is3d = look.current.mapMode === "3d";
       map = new maplibregl.Map({
         container: box.current,
@@ -226,7 +231,7 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
         maxZoom: MAX_ZOOM,
         maxBounds: PAN_BOUNDS,
         attributionControl: { compact: true },
-        style: buildStyle({ ...look.current, sources: ok, origin: window.location.origin, terrainUrl }),
+        style: buildStyle({ ...look.current, sources: ok, origin: window.location.origin, terrainUrl, satelliteUrl: satelliteTemplate() }),
       });
       mapRef.current = map;
       map.setPadding(PADDING);
@@ -330,18 +335,29 @@ export function RedMap({ pins, selectedPin, linkedCase, reducedMotion, ariaLabel
   // style where it can. The deck.gl overlay is a custom layer inside the style: it re-resolves its layers on `styledata`
   // (and on every animation frame), so pins, chronology and red string come back after the switch.
   const applied = useRef(look.current);
+  const flatten = useRef<(() => void) | null>(null);
   useEffect(() => {
     const m = mapRef.current;
     const ctx = styleCtx.current;
     if (!m || !ctx || (applied.current.mapMode === mapMode && applied.current.mapStyle === mapStyle)) return;
     const modeChanged = applied.current.mapMode !== mapMode;
     applied.current = { mapMode, mapStyle };
-    m.setStyle(buildStyle({ mapMode, mapStyle, sources: ctx.sources, origin: window.location.origin, terrainUrl: ctx.terrainUrl }), { diff: true });
+    m.setStyle(buildStyle({ mapMode, mapStyle, sources: ctx.sources, origin: window.location.origin, terrainUrl: ctx.terrainUrl, satelliteUrl: ctx.satelliteUrl }), { diff: true });
     if (modeChanged) {
       const is3d = mapMode === "3d";
       // Lower the pitch ceiling only after the flat camera is reached: setMaxPitch clamps the current pitch at once.
+      // Only one pending flatten handler: a rapid toggle replaces it instead of piling up `once` listeners.
+      if (flatten.current) m.off("moveend", flatten.current);
+      flatten.current = null;
       if (is3d) m.setMaxPitch(70);
-      else m.once("moveend", () => look.current.mapMode === "2d" && m.setMaxPitch(0));
+      else {
+        const done = () => {
+          flatten.current = null;
+          if (look.current.mapMode === "2d") m.setMaxPitch(0);
+        };
+        flatten.current = done;
+        m.once("moveend", done);
+      }
       for (const h of [m.dragRotate, m.touchPitch]) (is3d ? h.enable() : h.disable());
       const camera = { pitch: is3d ? PITCH_3D : 0, bearing: is3d ? BEARING_3D : 0 };
       if (reduced.current) m.jumpTo(camera);

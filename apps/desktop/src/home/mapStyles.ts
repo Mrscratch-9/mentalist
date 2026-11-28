@@ -17,12 +17,16 @@ export interface StyleOptions {
   origin: string;
   /** `.../{z}/{x}/{y}.png` Terrarium template; null when the bundled terrain is absent (hillshade and terrain are then left out). */
   terrainUrl: string | null;
+  /** `.../{z}/{x}/{y}.jpg` template of the downloaded USGS imagery; null outside the desktop app (satellite is then just the realistic map). */
+  satelliteUrl: string | null;
 }
 
 export const TERRAIN_MAX_ZOOM = 10;
 export const TERRAIN_EXAGGERATION = 1.4;
+export const SATELLITE_MAX_ZOOM = 16;
 const ATTRIBUTION = "© OpenStreetMap, Protomaps";
 const TERRAIN_ATTRIBUTION = "Terrain: Mapzen, AWS Terrain Tiles";
+const SATELLITE_ATTRIBUTION = "Imagery: USGS The National Map";
 
 // Vendored protomaps font stacks live in directories without spaces (see public/basemap/README.md).
 const FONT_DIRS: Record<string, string> = {
@@ -111,10 +115,13 @@ function hillshade(source: string, look: Look): LayerSpecification {
 /**
  * Full style. Draw order: background, fills of every region, hillshade, roads and other lines, 3D buildings (3D only),
  * labels (above the extrusions, below the deck.gl overlay that is added on top). Every style keeps the region sources.
- * Satellite is part of the type but its imagery is wired later: until then it builds the realistic look.
+ * Satellite is the realistic vector map with the downloaded USGS raster drawn above every non-symbol layer (so it covers
+ * the downloaded zones and the realistic map still shows elsewhere); it has no 3D buildings and no hillshade, keeps the
+ * 3D terrain and the labels on top.
  */
 export function buildStyle(o: StyleOptions): StyleSpecification {
   const look = lookOf(o.mapStyle);
+  const satellite = o.mapStyle === "satellite";
   const parts = o.sources.map((s, i) => {
     const all = regionLayers(s.id, i === 0, look).filter((l) => l.type !== "symbol" || keepLabel(look, l.id));
     const labels = all.filter((l) => l.type === "symbol");
@@ -125,7 +132,7 @@ export function buildStyle(o: StyleOptions): StyleSpecification {
   });
 
   const withTerrain = o.mapStyle !== "night" && o.mapStyle !== "board" && o.terrainUrl !== null;
-  const withHillshade = o.mapStyle !== "night" && o.terrainUrl !== null;
+  const withHillshade = o.mapStyle !== "night" && !satellite && o.terrainUrl !== null;
   const dem = (url: string) => ({
     type: "raster-dem" as const, tiles: [url], tileSize: 256, maxzoom: TERRAIN_MAX_ZOOM, encoding: "terrarium" as const, attribution: TERRAIN_ATTRIBUTION,
   });
@@ -139,11 +146,18 @@ export function buildStyle(o: StyleOptions): StyleSpecification {
     if (withHillshade) sources["terrain-hillshade"] = dem(o.terrainUrl);
   }
 
+  if (satellite && o.satelliteUrl !== null) {
+    sources["satellite"] = {
+      type: "raster", tiles: [o.satelliteUrl], tileSize: 256, maxzoom: SATELLITE_MAX_ZOOM, attribution: SATELLITE_ATTRIBUTION,
+    };
+  }
+
   const layers: LayerSpecification[] = [
     ...parts.flatMap((p) => p.head),
     ...(withHillshade ? [hillshade("terrain-hillshade", look)] : []),
     ...parts.flatMap((p) => p.tail),
-    ...(o.mapMode === "3d" ? parts.map((p) => p.ext) : []),
+    ...(o.mapMode === "3d" && !satellite ? parts.map((p) => p.ext) : []),
+    ...(satellite && o.satelliteUrl !== null ? [{ id: "satellite", type: "raster" as const, source: "satellite" }] : []),
     ...parts.flatMap((p) => p.labels),
   ];
 

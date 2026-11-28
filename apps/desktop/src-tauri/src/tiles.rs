@@ -247,8 +247,8 @@ pub fn tile_file(root: &Path, t: &TilePath) -> PathBuf {
 
 /// Answers a request for either tile set, else falls back to the plain-file/Range behaviour of [`respond`].
 /// `dir` is the bundled tiles directory (terrain lives in `dir/terrain`), `satellite` the downloaded tiles directory.
-/// A missing or invalid tile is an immediate empty 404.
-pub fn respond_any(dir: &Path, satellite: &Path, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// A missing or invalid tile (or an unknown satellite directory) is an immediate empty 404.
+pub fn respond_any(dir: &Path, satellite: Option<&Path>, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = request.uri().path();
     if !(path.starts_with("/terrain/") || path.starts_with("/satellite/")) {
         return respond(dir, request);
@@ -262,9 +262,10 @@ pub fn respond_any(dir: &Path, satellite: &Path, request: &Request<Vec<u8>>) -> 
     let Some(tile) = parse_tile_path(path) else {
         return empty(StatusCode::NOT_FOUND);
     };
-    let root = match tile.set {
-        TileSet::Terrain => dir.join("terrain"),
-        TileSet::Satellite => satellite.to_path_buf(),
+    let root = match (tile.set, satellite) {
+        (TileSet::Terrain, _) => dir.join("terrain"),
+        (TileSet::Satellite, Some(sat)) => sat.to_path_buf(),
+        (TileSet::Satellite, None) => return empty(StatusCode::NOT_FOUND),
     };
     match std::fs::read(tile_file(&root, &tile)) {
         Ok(body) => base(StatusCode::OK)
@@ -501,22 +502,26 @@ mod tests {
         std::fs::write(sat.join("3/4/5.jpg"), b"JPGDATA").unwrap();
         std::fs::write(bundled.join("a.pmtiles"), b"ABCDEFG").unwrap();
 
-        let r = respond_any(&bundled, &sat, &req("GET", None, "/terrain/2/1/1.png"));
+        let r = respond_any(&bundled, Some(&sat), &req("GET", None, "/terrain/2/1/1.png"));
         assert_eq!((r.status(), r.body().as_slice()), (StatusCode::OK, &b"PNGDATA"[..]));
         assert_eq!(r.headers()["content-type"], "image/png");
-        let r = respond_any(&bundled, &sat, &req("GET", None, "/satellite/3/4/5.jpg"));
+        let r = respond_any(&bundled, Some(&sat), &req("GET", None, "/satellite/3/4/5.jpg"));
         assert_eq!((r.status(), r.body().as_slice()), (StatusCode::OK, &b"JPGDATA"[..]));
         assert_eq!(r.headers()["content-type"], "image/jpeg");
 
         for missing in ["/terrain/2/1/0.png", "/satellite/3/4/6.jpg", "/satellite/17/0/0.jpg", "/terrain/../a.pmtiles", "/satellite/3/4/5.png"] {
-            let r = respond_any(&bundled, &sat, &req("GET", None, missing));
+            let r = respond_any(&bundled, Some(&sat), &req("GET", None, missing));
             assert_eq!(r.status(), StatusCode::NOT_FOUND, "{missing}");
             assert!(r.body().is_empty());
         }
-        assert_eq!(respond_any(&bundled, &sat, &req("POST", None, "/terrain/2/1/1.png")).status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(respond_any(&bundled, Some(&sat), &req("POST", None, "/terrain/2/1/1.png")).status(), StatusCode::METHOD_NOT_ALLOWED);
+
+        // unknown satellite folder (no app data dir): every satellite tile is a 404, never a path relative to the cwd
+        let r = respond_any(&bundled, None, &req("GET", None, "/satellite/3/4/5.jpg"));
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
 
         // plain files keep their Range behaviour
-        let r = respond_any(&bundled, &sat, &req("GET", Some("bytes=0-2"), "/a.pmtiles"));
+        let r = respond_any(&bundled, Some(&sat), &req("GET", Some("bytes=0-2"), "/a.pmtiles"));
         assert_eq!((r.status(), r.body().as_slice()), (StatusCode::PARTIAL_CONTENT, &b"ABC"[..]));
         std::fs::remove_dir_all(root).unwrap();
     }

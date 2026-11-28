@@ -73,6 +73,15 @@ pnpm --filter @mentalist/desktop terrain   # node scripts/fetch-terrain.mjs, sou
 
   Tiles URL contract: Tauri `tiles://localhost/terrain/{z}/{x}/{y}.png` (`http://tiles.localhost/terrain/...` on Windows, built from `convertFileSrc("terrain", "tiles")` plus the placeholders), browser `/tiles/terrain/{z}/{x}/{y}.png`. The Rust protocol serves it from the bundled `tiles/terrain` resource. `RedMap` probes `terrain/0/0/0.png` (PNG magic) and builds the style without terrain and hillshade when it is absent. `vite build` removes all of `dist/tiles` (terrain included). `tauri.conf.json` bundles the directory (`"../public/tiles/terrain": "tiles/terrain/"`); `build.rs` creates it when missing (an empty directory contributes no files and does not fail the build).
 
+## Satellite imagery (T5, T6)
+
+The satellite style is the realistic vector map with a raster layer of USGS "Imagery Only" tiles (public domain, max z16) drawn above it and under the labels, so anything outside the downloaded zones still shows the realistic map. It has no 3D buildings and no hillshade; in 3D it keeps the terrain. The imagery is **not** in the installer (NSIS limit ~2 GB): the app downloads it after install, and only for the case zones (about 5,900 tiles, ~130 MB).
+
+- **Tile list**: `src-tauri/resources/satellite-tiles.json` (tile numbers only, embedded at compile time). Regenerate it with `pnpm data:satellite` (pipeline `satellite-tiles`, from the case places plus a light regional base).
+- **Download**: Settings > Map style > Satellite shows a panel with the internet notice (about N MB), then Download / Resume / Cancel and a progress bar. Choosing the style never starts a download by itself. The Rust commands `satellite_status`, `satellite_start`, `satellite_cancel` and the `satellite-progress` event (`src-tauri/src/satellite.rs`) fetch 4 tiles at a time, resumable (valid files are skipped), atomic (temp file + rename), validated (JPEG magic, < 1 MB). The service answers 404 or a PNG where it has no imagery: that tile gets an empty `<z>/<x>/<y>.none` marker and counts as settled, so the set completes (`present + no_imagery == total`). After 8 failed tiles in a row the job stops with the `offline` error (resume when the connection is back). A start right after a cancel restarts the job.
+- **Files**: `<LocalAppData>/<app identifier>/satellite/{z}/{x}/{y}.jpg` (Tauri `app_local_data_dir`, `satellite` subfolder).
+- **`tiles://` protocol paths**: `tiles://localhost/satellite/{z}/{x}/{y}.jpg` (`http://tiles.localhost/satellite/...` on Windows, from `convertFileSrc("satellite", "tiles")` plus the placeholders), served from that folder as `image/jpeg`; a missing tile (or an unknown data dir) is an immediate empty 404. Terrain keeps `tiles/terrain/{z}/{x}/{y}.png` from the bundled resource. In the browser there is no downloader: the style falls back to the realistic map and Settings says the download is only available in the desktop app.
+
 ## CSP (`src-tauri/tauri.conf.json`)
 
 Strict by default; the only additions over the plain app policy:

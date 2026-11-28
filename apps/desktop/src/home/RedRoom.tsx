@@ -9,6 +9,8 @@ import { Credits } from "./Credits";
 import { chronologyPath, flyTarget, redString, type Pos } from "./caseMap";
 import { moveIndex, pickerModel } from "./navigation";
 import { RedMap } from "./RedMap";
+import { useSatellite } from "./satellite";
+import { satelliteView } from "./satelliteView";
 import { characterSubtitle, resolveHome } from "./viewModel";
 import "./redroom.css";
 
@@ -85,6 +87,9 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
   const [redOn, setRedOn] = useState(false);
   const [focus, setFocus] = useState<{ position: Pos; seq: number } | null>(null);
   const reduced = useReducedMotion();
+  const sat = useSatellite(view === "settings");
+  const satView = sat.status ? satelliteView(sat.status) : null;
+  const showSatellite = mapStyle === "satellite" || satView?.phase === "running";
 
   const result = useMemo(
     () => (canon ? resolveHome(canon, progress, peekWanted, lang) : null),
@@ -506,16 +511,48 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
                       id="rr-map-style" value={mapStyle} aria-describedby="rr-map-style-hint"
                       onChange={(e) => {
                         const next = e.target.value;
-                        if (isMapStyle(next) && next !== "satellite") setMapError(!onChangeMapStyle(next));
+                        if (isMapStyle(next)) setMapError(!onChangeMapStyle(next));
                       }}
                     >
                       <option value="realistic">{t("settings.styleRealistic")}</option>
                       <option value="night">{t("settings.styleNight")}</option>
-                      <option value="satellite" disabled>{t("settings.styleSatellite")}</option>
+                      <option value="satellite">{t("settings.styleSatellite")}</option>
                       <option value="board">{t("settings.styleBoard")}</option>
                     </select>
                   </div>
                   <p className="rr-note" id="rr-map-style-hint">{t("settings.satelliteHint")}</p>
+                  {showSatellite && (
+                    <div className="rr-sat" role="group" aria-labelledby="st-sat">
+                      <h4 id="st-sat">{t("satellite.head")}</h4>
+                      {!sat.available ? (
+                        <p className="rr-note">{t("satellite.desktopOnly")}</p>
+                      ) : sat.failed ? (
+                        <p className="rr-error" role="alert">{t("satellite.failed")}</p>
+                      ) : satView && (
+                        <>
+                          {satView.showNotice && <p className="rr-note">{t("satellite.notice", { mb: num(satView.estimateMb) })}</p>}
+                          {!satView.showNotice && (
+                            <>
+                              <progress className="rr-sat-bar" max={satView.total} value={satView.settled} aria-label={t("satellite.progressLabel")} />
+                              <p className="rr-note">
+                                {t("satellite.progress", { settled: num(satView.settled), total: num(satView.total), mb: num(satView.downloadedMb) })}
+                              </p>
+                            </>
+                          )}
+                          {satView.phase === "complete" && <p className="rr-note" role="status">{t("satellite.complete", { mb: num(satView.downloadedMb) })}</p>}
+                          {satView.phase === "offline" && <p className="rr-error" role="alert">{t("satellite.offline")}</p>}
+                          {satView.phase === "error" && <p className="rr-error" role="alert">{t("satellite.error", { detail: satView.errorDetail ?? "" })}</p>}
+                          {satView.action === "cancel" ? (
+                            <button type="button" className="rr-btn" onClick={sat.cancel}>{t("satellite.cancel")}</button>
+                          ) : satView.action && (
+                            <button type="button" className="rr-btn" onClick={sat.start}>
+                              {t(satView.action === "download" ? "satellite.download" : "satellite.resume")}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                   <p className="rr-note">{t("settings.mapHelp")}</p>
                   {mapError && <p className="rr-error" role="alert">{t("settings.mapSaveError")}</p>}
                 </section>

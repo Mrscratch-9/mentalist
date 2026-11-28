@@ -170,3 +170,8 @@ button.rr-case:hover { background: rgba(236,228,216,.08); border-color: rgba(236
 .rr-gate select { max-width: 17rem; }
 .redroom select:focus-visible, .redroom button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .rr-case:focus-visible { outline-offset: -2px; background: rgba(236,228,216,.1); }
+
+/* satellite download panel (Settings) */
+.rr-sat { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 0; }
+.rr-sat h4 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.rr-sat-bar { width: 100%; max-width: 360px; height: 8px; accent-color: var(--gold); }
