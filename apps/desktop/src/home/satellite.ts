@@ -27,7 +27,7 @@ export function useSatellite(active: boolean): SatelliteApi {
     if (!active || !available) return;
     let alive = true;
     let unlisten: (() => void) | undefined;
-    listen<SatelliteStatus>(PROGRESS_EVENT, (e) => alive && setStatus(e.payload))
+    listen<SatelliteStatus>(PROGRESS_EVENT, (e) => alive && (setStatus(e.payload), setFailed(false)))
       .then((u) => (alive ? (unlisten = u) : u()))
       .catch(() => alive && setFailed(true));
     invoke<SatelliteStatus>("satellite_status")

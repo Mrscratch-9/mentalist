@@ -337,8 +337,12 @@ fn run_job(inner: &Inner, root: &Path, list: &[Tile], fetch_tile: &(dyn Fn(Tile)
     };
     let fail = |msg: String| {
         inner.failed.fetch_add(1, SeqCst);
+        // Only network failures mean "offline"; an HTTP answer or a disk error proves the network is up.
+        let network = msg.starts_with("network:");
         inner.set_error(msg);
-        if inner.failed_in_a_row.fetch_add(1, SeqCst) + 1 >= OFFLINE_AFTER {
+        if !network {
+            inner.failed_in_a_row.store(0, SeqCst);
+        } else if inner.failed_in_a_row.fetch_add(1, SeqCst) + 1 >= OFFLINE_AFTER {
             inner.set_error(OFFLINE.into());
             inner.cancel.store(true, SeqCst);
         }
@@ -587,6 +591,19 @@ mod tests {
         assert!(calls.load(SeqCst) <= (OFFLINE_AFTER as usize) + CONCURRENCY, "{} calls", calls.load(SeqCst));
         assert_eq!(inner.status(200).last_error.as_deref(), Some(OFFLINE));
         assert_eq!(scan(&root, &list).present, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn service_errors_are_not_reported_as_offline() {
+        let root = scratch("http");
+        let list = row(40);
+        let fake = |_t: Tile| Fetch::Failed("http 503".into());
+        let inner = Inner::default();
+        run_job(&inner, &root, &list, &fake, &|_| {});
+        let st = inner.status(40);
+        assert_eq!(st.failed, 40, "the job goes through the whole list");
+        assert_eq!(st.last_error.as_deref(), Some("http 503"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
