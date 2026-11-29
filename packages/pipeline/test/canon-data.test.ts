@@ -69,10 +69,10 @@ describe("real canon (counts only)", () => {
   const allClaims = canon.flatMap((c) => c.claims);
   const kindOf = new Map(canon.flatMap((c) => c.entities).map((e) => [e.key, e.kind]));
 
-  it("every claim cites the episode or wiki source of its own reveal episode", () => {
+  it("every claim cites the episode, wiki or TMDB source of its own reveal episode", () => {
     const violations = allClaims.filter((c) => {
       const ep = String(c.revealed).toLowerCase();
-      return c.source !== `src-${ep}` && c.source !== `src-wiki-${ep}`;
+      return c.source !== `src-${ep}` && c.source !== `src-wiki-${ep}` && c.source !== `src-tmdb-${ep}`;
     }).length;
     expect(violations).toBe(0);
   });

@@ -11,6 +11,12 @@ export interface TmdbEpisode {
   stillPath: string | null;
 }
 
+/** One credited role of an episode (regular cast or guest star). */
+export interface TmdbCredit {
+  character: string;
+  actor: string;
+}
+
 export interface TmdbClientOptions {
   apiKey: string | undefined;
   showId: number;
@@ -52,6 +58,18 @@ function isEpisodeList(v: unknown): v is TmdbEpisode[] {
     })
   );
 }
+
+const isCreditList = (v: unknown): v is TmdbCredit[] =>
+  Array.isArray(v) &&
+  v.every((c) => {
+    const o = c as Partial<TmdbCredit> | null;
+    return typeof o === "object" && o !== null && typeof o.character === "string" && typeof o.actor === "string";
+  });
+
+const creditsOf = (list: unknown): TmdbCredit[] =>
+  (Array.isArray(list) ? (list as Array<{ character?: unknown; name?: unknown }>) : []).flatMap((c) =>
+    typeof c?.character === "string" && c.character.trim() !== "" ? [{ character: c.character, actor: typeof c.name === "string" ? c.name : "" }] : [],
+  );
 
 export class TmdbClient {
   private readonly fetchFn: typeof fetch;
@@ -112,6 +130,44 @@ export class TmdbClient {
     mkdirSync(this.cacheDir, { recursive: true });
     writeFileSync(cacheFile, JSON.stringify(eps));
     return eps;
+  }
+
+  /**
+   * Who is credited in one episode: the regular cast then the guest stars, as TMDB lists them (entries without a
+   * character name are dropped). Cached per episode and language.
+   */
+  async getEpisodeCredits(season: number, episode: number, language: string): Promise<TmdbCredit[]> {
+    if (!Number.isInteger(season) || season < MIN_SEASON || season > MAX_SEASON) {
+      throw new Error(`season must be an integer between ${MIN_SEASON} and ${MAX_SEASON}`);
+    }
+    if (!Number.isInteger(episode) || episode < 1) throw new Error("episode must be a positive integer");
+    const cacheFile = join(
+      this.cacheDir,
+      `${this.showId}-s${season}e${episode}-credits-${language.replace(/[^A-Za-z0-9-]/g, "_")}.json`,
+    );
+    try {
+      const cached: unknown = JSON.parse(readFileSync(cacheFile, "utf8"));
+      if (isCreditList(cached)) return cached;
+    } catch {
+      // cache miss or unreadable cache
+    }
+    if (this.offline) throw new Error("offline: TMDB cache missing");
+    if (!this.credential) throw new Error(INVALID_KEY);
+    const body = (await this.request(
+      `${BASE}/tv/${this.showId}/season/${season}/episode/${episode}/credits?language=${encodeURIComponent(language)}`,
+    )) as { cast?: unknown; guest_stars?: unknown };
+    if (!Array.isArray(body.cast) && !Array.isArray(body.guest_stars)) throw new Error("TMDB episode credits returned no cast");
+    const credits = [...creditsOf(body.cast), ...creditsOf(body.guest_stars)];
+    mkdirSync(this.cacheDir, { recursive: true });
+    writeFileSync(cacheFile, JSON.stringify(credits));
+    return credits;
+  }
+
+  /** Credits of every listed episode, keyed by code (S#E#), sequentially. */
+  async getAllCredits(episodes: Array<{ season: number; episode: number }>, language: string): Promise<Map<string, TmdbCredit[]>> {
+    const out = new Map<string, TmdbCredit[]>();
+    for (const e of episodes) out.set(`S${e.season}E${e.episode}`, await this.getEpisodeCredits(e.season, e.episode, language));
+    return out;
   }
 
   /** Seasons 1..7 sequentially (season 0 / specials skipped). */

@@ -2,9 +2,10 @@ import type { CharacterRecord } from "../fandom/characters.ts";
 import type { FandomPage } from "../fandom/client.ts";
 import type { EpisodeRecord } from "../fandom/episodes.ts";
 import { extractLinks } from "../fandom/wikitext.ts";
-import type { TmdbEpisode } from "../tmdb/client.ts";
+import type { TmdbCredit, TmdbEpisode } from "../tmdb/client.ts";
+import { generateAppearances } from "./appearances.ts";
 import { generateCharacters } from "./characters.ts";
-import { normTitle } from "./common.ts";
+import { codeOf, compareCodes, normTitle } from "./common.ts";
 import { generateEpisodes } from "./episodes.ts";
 import { buildPhrases, generateFans, triviaText, type FanPage } from "./fans.ts";
 import { generateGuests } from "./guests.ts";
@@ -17,6 +18,8 @@ export interface AssembleInput {
   pages: Array<{ page: FandomPage; kind: "episode" | "character" }>;
   redirects?: Map<string, string>;
   tmdb?: TmdbEpisode[] | undefined;
+  /** TMDB credits per episode code (S#E#): who appears in each episode, main cast included. */
+  credits?: Map<string, TmdbCredit[]> | undefined;
   tmdbShowId?: number;
   wikiBase: string;
 }
@@ -38,6 +41,10 @@ export interface Report {
   guestUnlinked: number;
   guestUnknownPerson: number;
   guestBeforeIntroduction: number;
+  creditClaims: number;
+  creditUnmatched: number;
+  creditAmbiguous: number;
+  creditBeforeIntroduction: number;
   fans: number;
   fansBySeason: Record<number, number>;
   fanUnresolvedLinkItems: number;
@@ -80,6 +87,18 @@ export function assemble(input: AssembleInput): Assembled {
     persons: chars.personsByTitle,
   });
   const guests = generateGuests(input.episodes, resolver, opts);
+  // Credits only for episodes that have a TMDB source claim to cite.
+  const tmdbCodes = new Set((input.tmdb ?? []).map((t) => codeOf(t.season, t.episode)));
+  const credits = new Map([...(input.credits ?? [])].filter(([code]) => input.tmdbShowId !== undefined && tmdbCodes.has(code)));
+  const names = new Map(chars.claims.filter((c) => c.predicate === "name").map((c) => [c.subject, c.value]));
+  const appearances = generateAppearances(
+    credits,
+    chars.entities.flatMap((ent) => (names.has(ent.key) ? [{ key: ent.key, introduced: ent.introduced, name: names.get(ent.key)! }] : [])),
+    { tmdbShowId: input.tmdbShowId ?? 0, have: new Set(guests.claims.map((c) => c.key)) },
+  );
+  const appearsClaims = [...guests.claims, ...appearances.claims].sort(
+    (a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0) || compareCodes(a.value, b.value),
+  );
 
   const fanPages: FanPage[] = input.pages.map(({ page, kind }) => ({
     page,
@@ -93,7 +112,7 @@ export function assemble(input: AssembleInput): Assembled {
     docs: {
       "episodes.yaml": { episodes: eps.episodes, sources: eps.sources },
       "characters.yaml": { entities: chars.entities, claims: chars.claims },
-      "guests.yaml": { claims: guests.claims },
+      "guests.yaml": { claims: appearsClaims },
       "fans.yaml": { theories: fans.theories },
     },
     report: {
@@ -112,6 +131,10 @@ export function assemble(input: AssembleInput): Assembled {
       guestUnlinked: guests.stats.unlinked,
       guestUnknownPerson: guests.stats.unknownPerson,
       guestBeforeIntroduction: guests.stats.beforeIntroduction,
+      creditClaims: appearances.stats.claims,
+      creditUnmatched: appearances.stats.unmatched,
+      creditAmbiguous: appearances.stats.ambiguous,
+      creditBeforeIntroduction: appearances.stats.beforeIntroduction,
       fans: fans.stats.items,
       fansBySeason: fans.stats.bySeason,
       fanUnresolvedLinkItems: fans.stats.unresolvedLinkItems,

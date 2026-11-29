@@ -61,3 +61,27 @@ describe("renderYaml", () => {
     expect(text).toContain('a: "x: y"');
   });
 });
+
+describe("assemble with TMDB credits", () => {
+  const credits = new Map([
+    ["S1E1", [{ character: "Pat Person", actor: "Act" }, { character: "Stranger", actor: "X" }]],
+    ["S1E3", [{ character: "Pat Person", actor: "Act" }]],
+  ]);
+  const tmdb = [1, 2, 3].map((n) => ({ season: 1, episode: n, name: "n", overview: "", airDate: null, stillPath: null }));
+  const a = assemble({ ...input, tmdb, credits });
+  const claims = a.docs["guests.yaml"]!["claims"] as Array<{ subject: string; value: string; source: string }>;
+  it("adds credit appearances next to the wiki ones without duplicating an episode", () => {
+    expect(claims.map((x) => [x.subject, x.value, x.source])).toEqual([
+      ["p-pat-person", "S1E1", "src-wiki-s1e1"],
+      ["p-pat-person", "S1E2", "src-wiki-s1e2"],
+      ["p-pat-person", "S1E3", "src-tmdb-s1e3"],
+    ]);
+  });
+  it("reports counts and still validates", () => {
+    expect(a.report).toMatchObject({ guestClaims: 2, creditClaims: 1, creditUnmatched: 1 });
+    for (const [name, doc] of Object.entries(a.docs)) writeFileSync(join(dir, name), renderYaml(doc));
+    const { docs, errors } = loadDir(dir);
+    expect(errors).toEqual([]);
+    expect(validate(docs)).toEqual([]);
+  });
+});

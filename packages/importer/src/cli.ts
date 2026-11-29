@@ -64,6 +64,8 @@ function printReport(r: Report, tmdbUsed: boolean, tr: (EpisodeTranslations & { 
   line("guest credits without page", r.guestUnlinked);
   line("guest credits unknown person", r.guestUnknownPerson);
   line("guest credits before introduction", r.guestBeforeIntroduction);
+  line("credit appears_in claims added", r.creditClaims);
+  line("credit names unmatched / ambiguous / before introduction", `${r.creditUnmatched} / ${r.creditAmbiguous} / ${r.creditBeforeIntroduction}`);
   line("fans items", r.fans);
   line("fans spoils_up_to per season", r.fansBySeason);
   line("fans items with unresolved links", r.fanUnresolvedLinkItems);
@@ -119,7 +121,15 @@ async function run(args: CliArgs): Promise<number> {
     if (args.skipTmdb) return assemble({ ...base, redirects, tmdb });
     const t = new TmdbClient({ apiKey: settings.tmdbApiKey, showId: settings.tmdbShowId, cacheDir: join(cacheRoot, "tmdb"), offline: args.offline });
     tmdb = await t.getAllSeasons(settings.tmdbLanguage);
-    const out = assemble({ ...base, redirects, tmdb });
+    // Per-episode credits (main cast included). Offline without that cache: skipped, like the translations.
+    let credits: Awaited<ReturnType<TmdbClient["getAllCredits"]>> | undefined;
+    try {
+      credits = await t.getAllCredits(tmdb, settings.tmdbLanguage);
+    } catch (e) {
+      if (!args.offline) throw e;
+      console.log("episode credits: skipped (offline, no cache)");
+    }
+    const out = assemble({ ...base, redirects, tmdb, credits });
     // Second language: hashes are of the English episodes just generated. Offline without its cache: skipped.
     translations = await fetchEpisodeTranslations(t, out.docs["episodes.yaml"]!["episodes"] as OutEpisode[], settings.tmdbLanguageSecondary, settings.tmdbLanguage);
     return out;

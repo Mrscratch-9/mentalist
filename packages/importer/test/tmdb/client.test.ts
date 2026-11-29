@@ -221,3 +221,60 @@ describe("TmdbClient offline", () => {
     expect(eps).toHaveLength(2);
   });
 });
+
+describe("TmdbClient episode credits", () => {
+  const creditsBody = {
+    cast: [
+      { character: "Patrick Jane", name: "Simon Baker", order: 0 },
+      { character: "", name: "No Character", order: 1 },
+    ],
+    guest_stars: [{ character: "Dr. Guest (uncredited)", name: "Gus Guest" }, { character: "Patrick Jane", name: "Again" }],
+    crew: [{ name: "Not Cast", job: "Director" }],
+  };
+
+  it("maps cast and guest stars (character, actor), skipping empty characters, and calls the episode credits endpoint", async () => {
+    const { f, calls } = fake(() => json(creditsBody));
+    const c = new TmdbClient({ apiKey: V4, showId: 5920, fetch: f, cacheDir: cacheDir() });
+    const credits = await c.getEpisodeCredits(2, 5, "en-US");
+    expect(credits).toEqual([
+      { character: "Patrick Jane", actor: "Simon Baker" },
+      { character: "Dr. Guest (uncredited)", actor: "Gus Guest" },
+      { character: "Patrick Jane", actor: "Again" },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://api.themoviedb.org/3/tv/5920/season/2/episode/5/credits?language=en-US");
+    expect(calls[0]!.headers.Authorization).toBe(`Bearer ${V4}`);
+  });
+
+  it("serves the second call from the disk cache, and offline without a cache throws", async () => {
+    const cd = cacheDir();
+    await new TmdbClient({ apiKey: V4, showId: 5920, fetch: fake(() => json(creditsBody)).f, cacheDir: cd }).getEpisodeCredits(2, 5, "en-US");
+    const b = fake(() => json({}, 500));
+    const again = await new TmdbClient({ apiKey: V4, showId: 5920, fetch: b.f, cacheDir: cd }).getEpisodeCredits(2, 5, "en-US");
+    expect(again).toHaveLength(3);
+    expect(b.calls).toHaveLength(0);
+    await expect(new TmdbClient({ apiKey: V4, showId: 5920, cacheDir: cacheDir(), offline: true }).getEpisodeCredits(2, 5, "en-US")).rejects.toThrow("offline: TMDB cache missing");
+  });
+
+  it("a body without cast/guest_stars arrays is an error and is not cached", async () => {
+    const cd = cacheDir();
+    await expect(new TmdbClient({ apiKey: V4, showId: 5920, fetch: fake(() => json({})).f, cacheDir: cd }).getEpisodeCredits(1, 1, "en-US")).rejects.toThrow(/credits/i);
+    const ok = fake(() => json(creditsBody));
+    await new TmdbClient({ apiKey: V4, showId: 5920, fetch: ok.f, cacheDir: cd }).getEpisodeCredits(1, 1, "en-US");
+    expect(ok.calls).toHaveLength(1);
+  });
+
+  it("getAllCredits keys the credits by episode code", async () => {
+    const { f } = fake(() => json(creditsBody));
+    const c = new TmdbClient({ apiKey: V4, showId: 5920, fetch: f, cacheDir: cacheDir() });
+    const m = await c.getAllCredits([{ season: 1, episode: 1 }, { season: 1, episode: 2 }], "en-US");
+    expect([...m.keys()]).toEqual(["S1E1", "S1E2"]);
+    expect(m.get("S1E2")).toHaveLength(3);
+  });
+
+  it("rejects an invalid season or episode", async () => {
+    const c = new TmdbClient({ apiKey: V4, showId: 5920, fetch: fake(() => json(creditsBody)).f, cacheDir: cacheDir() });
+    await expect(c.getEpisodeCredits(0, 1, "en-US")).rejects.toThrow(/season/i);
+    await expect(c.getEpisodeCredits(1, 0, "en-US")).rejects.toThrow(/episode/i);
+  });
+});
