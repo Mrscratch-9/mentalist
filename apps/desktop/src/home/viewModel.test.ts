@@ -6,7 +6,7 @@ import {
   type Claim, type Dataset, type Entity, type EntityKind, type SqlDriver, type SqlValue,
 } from "@mentalist/core";
 import { createProgressStore, memoryStorage, PROGRESS_KEY } from "../state/progress";
-import { caseEpisode, characterSubtitle, buildCastRows, buildFansModel, buildHomeModel, currentBase, DEFAULT_LANG, resolveHome } from "./viewModel";
+import { caseEpisode, characterSubtitle, buildCastRows, photoSources, buildFansModel, buildHomeModel, currentBase, DEFAULT_LANG, resolveHome } from "./viewModel";
 
 function nodeDriver(): SqlDriver {
   const raw = new DatabaseSync(":memory:");
@@ -100,7 +100,7 @@ describe("buildHomeModel: synthetic dataset", () => {
   it("p=1: only the first character", () => {
     const { engine } = setup();
     const m = buildHomeModel(engine, progress(1));
-    expect(m.characters).toEqual([{ id: "p_a", name: "Person CANARY_EP_1", role: "Consultant CANARY_EP_1", actor: null, initials: "PC", episodes: null }]);
+    expect(m.characters).toEqual([{ id: "p_a", name: "Person CANARY_EP_1", role: "Consultant CANARY_EP_1", actor: null, initials: "PC", episodes: null, photo: null }]);
     expect(m.cases).toEqual([]);
     expect(m.pins).toEqual([]);
   });
@@ -444,7 +444,7 @@ describe("cast section: character, actor, watched-episode count", () => {
   });
   it("sorts by episode count descending (unknown last), then by name", () => {
     const row = (id: string, name: string, episodes: number | null) =>
-      ({ id, name, role: null, actor: null, initials: "", episodes });
+      ({ id, name, role: null, actor: null, initials: "", episodes, photo: null });
     const rows = buildCastRows([row("1", "Zed", 2), row("2", "Amy", 2), row("3", "Bo", null), row("4", "Cy", 5), row("5", "Al", null)]);
     expect(rows.map((r) => r.name)).toEqual(["Cy", "Amy", "Zed", "Al", "Bo"]);
   });
@@ -554,5 +554,59 @@ describe("T9: the selected case shows its episode (thumbnail, English title, ful
     expect(caseEpisode(engine, progress(2), "nope", "es")).toBeNull();
     expect(caseEpisode(engine, progress(2), null, "es")).toBeNull();
     expect(dump(caseEpisode(engine, progress(2), "case_a", "es"))).not.toContain("CANARY_EP");
+  });
+});
+
+describe("T4: character photos are gated like the character", () => {
+  const withPhotos = (): Dataset => {
+    const d = synthetic();
+    d.claims.push(
+      clm("ph_a", "p_a", "photo", 1, { value: "p-a-f.jpg" }),
+      clm("ph_b", "p_b", "photo", 4, { value: "CANARY_PHOTO_P_B.jpg" }), // the person shows at 3, the photo only at 4
+    );
+    return d;
+  };
+  const photos = (n: number) => buildHomeModel(setup(withPhotos()).engine, progress(n)).characters.map((c) => [c.id, c.photo]);
+
+  it("a visible character with a revealed photo exposes its file name", () => {
+    expect(photos(1)).toEqual([["p_a", "p-a-f.jpg"]]);
+  });
+  it("a visible character whose photo is revealed later has no photo yet (monogram), and the file name is not in the model", () => {
+    expect(photos(3)).toEqual([["p_a", "p-a-f.jpg"], ["p_b", null]]);
+    expect(JSON.stringify(buildHomeModel(setup(withPhotos()).engine, progress(3)))).not.toContain("CANARY_PHOTO_P_B");
+  });
+  it("the photo appears once its claim is revealed", () => {
+    expect(photos(4)).toEqual([["p_a", "p-a-f.jpg"], ["p_b", "CANARY_PHOTO_P_B.jpg"]]);
+  });
+  it("a character without any photo claim has none", () => {
+    expect(buildHomeModel(setup().engine, progress(3)).characters.map((c) => c.photo)).toEqual([null, null]);
+  });
+  it("the photo of a character not yet introduced is never exposed, even if its claim was revealed earlier", () => {
+    const d = synthetic();
+    d.claims.push(clm("ph_early", "p_b", "photo", 1, { value: "CANARY_EARLY_PHOTO.jpg" }));
+    const m = buildHomeModel(setup(d).engine, progress(2));
+    expect(m.characters.map((c) => c.id)).toEqual(["p_a"]);
+    expect(JSON.stringify(m)).not.toContain("CANARY_EARLY_PHOTO");
+  });
+  it("a superseded photo does not count", () => {
+    const d = synthetic();
+    d.claims.push(sup(clm("ph_old", "p_a", "photo", 1, { value: "p-a-old.jpg" }), 2));
+    expect(buildHomeModel(setup(d).engine, progress(3)).characters[0]!.photo).toBeNull();
+  });
+  it("the cast rows carry the photo too", () => {
+    const rows = buildCastRows(buildHomeModel(setup(withPhotos()).engine, progress(4)).characters);
+    expect(rows.map((r) => [r.id, r.photo]).sort()).toEqual([["p_a", "p-a-f.jpg"], ["p_b", "CANARY_PHOTO_P_B.jpg"]]);
+  });
+});
+
+describe("T4: attribution kinds of the photos shown", () => {
+  const c = (photo: string | null) => ({ photo });
+  it("lists each source kind once, from the file name (-f Fandom, -t TMDB), in a fixed order", () => {
+    expect(photoSources([c("p-a-t.jpg"), c("p-b-f.jpg"), c("p-c-t.jpg")])).toEqual(["fandom", "tmdb"]);
+    expect(photoSources([c("p-a-t.jpg")])).toEqual(["tmdb"]);
+  });
+  it("is empty when no visible character has a photo (and ignores unknown names)", () => {
+    expect(photoSources([c(null), c("whatever.jpg")])).toEqual([]);
+    expect(photoSources([])).toEqual([]);
   });
 });

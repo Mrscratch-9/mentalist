@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Canon } from "../data/canon";
-import { imageUrl } from "../data/images";
+import { imageUrl, shownImage } from "../data/images";
 import { formatNumber } from "../i18n/format";
 import { isMapMode, isMapStyle, type MapMode, type MapStyleId } from "../state/settings";
 import { isUiLang, translator, type StringKey, type UiLang } from "../i18n/strings";
@@ -12,7 +12,7 @@ import { moveIndex, pickerModel } from "./navigation";
 import { RedMap } from "./RedMap";
 import { useSatellite } from "./satellite";
 import { satelliteView } from "./satelliteView";
-import { buildCastRows, characterSubtitle, resolveHome } from "./viewModel";
+import { buildCastRows, characterSubtitle, photoSources, resolveHome } from "./viewModel";
 import "./redroom.css";
 
 type View = "board" | "episodes" | "cast" | "fans" | "credits" | "settings";
@@ -23,6 +23,21 @@ function EpisodeThumb({ file, alt, className }: { file: string; alt: string; cla
   const src = failed ? null : imageUrl("stills", file);
   useEffect(() => setFailed(false), [file]);
   return src ? <img className={className} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : null;
+}
+
+/**
+ * Character avatar: the photo when the character has one that loads, else the initials monogram (also if the file is
+ * missing or broken: never a broken-image icon).
+ */
+function Avatar({ photo, initials, className }: { photo: string | null; initials: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = shownImage("characters", photo, failed);
+  useEffect(() => setFailed(false), [photo]);
+  return src ? (
+    <img className={`${className} rr-photo`} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  ) : (
+    <span className={className} aria-hidden="true">{initials}</span>
+  );
 }
 
 function useReducedMotion() {
@@ -401,7 +416,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
               {characters.map((c) => (
                 <li key={c.id}>
                   <button title={c.name}>
-                    <span className="rr-mono" aria-hidden="true">{c.initials}</span>
+                    <Avatar photo={c.photo} initials={c.initials} className="rr-mono" />
                     <span className="rr-txt">
                       <span className="rr-nm" title={c.name}>{c.name}</span>
                       {characterSubtitle(c, lang) && <span className="rr-rl" title={characterSubtitle(c, lang) ?? undefined}>{characterSubtitle(c, lang)}</span>}
@@ -473,7 +488,12 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
                     <tbody>
                       {castRows.map((r) => (
                         <tr key={r.id}>
-                          <th scope="row">{r.name}</th>
+                          <th scope="row">
+                            <span className="rr-who">
+                              <Avatar photo={r.photo} initials={r.initials} className="rr-mono rr-mono-sm" />
+                              {r.name}
+                            </span>
+                          </th>
                           <td>{r.actor ?? t("castTab.none")}</td>
                           <td className="rr-num">{r.episodes === null ? t("castTab.none") : num(r.episodes)}</td>
                         </tr>
@@ -531,7 +551,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
               <h2>{t("nav.credits")}</h2>
               <button className="rr-btn" onClick={() => setView("board")}>{t("common.back")}</button>
             </div>
-            <div className="rr-episodes-body"><Credits lang={lang} /></div>
+            <div className="rr-episodes-body"><Credits lang={lang} photos={photoSources(characters)} /></div>
           </section>
         )}
 

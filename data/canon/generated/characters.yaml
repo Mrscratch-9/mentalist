@@ -127,6 +127,13 @@ claims:
     source: src-wiki-s5e1
     subject: p-alexa-shultz
     value: Alexa Shultz
+  - key: c-p-alexa-shultz-photo
+    note: https://www.themoviedb.org/person/6416
+    predicate: photo
+    revealed: S5E1
+    source: src-wiki-s5e1
+    subject: p-alexa-shultz
+    value: p-alexa-shultz-t.jpg
   - key: c-p-alexa-shultz-recurring
     note: https://thementalist.fandom.com/wiki/Alexa_Shultz?oldid=49130
     predicate: recurring
@@ -442,6 +449,13 @@ claims:
     source: src-wiki-s7e6
     subject: p-bill-peterson
     value: Bill Peterson
+  - key: c-p-bill-peterson-photo
+    note: https://www.themoviedb.org/person/19152
+    predicate: photo
+    revealed: S7E6
+    source: src-wiki-s7e6
+    subject: p-bill-peterson
+    value: p-bill-peterson-t.jpg
   - key: c-p-bill-peterson-recurring
     note: https://thementalist.fandom.com/wiki/Bill_Peterson?oldid=50594
     predicate: recurring
@@ -505,6 +519,13 @@ claims:
     source: src-wiki-s2e12
     subject: p-brenda-shettrick
     value: Brenda Shettrick
+  - key: c-p-brenda-shettrick-photo
+    note: https://www.themoviedb.org/person/60632
+    predicate: photo
+    revealed: S2E12
+    source: src-wiki-s2e12
+    subject: p-brenda-shettrick
+    value: p-brenda-shettrick-t.jpg
   - key: c-p-brenda-shettrick-recurring
     note: https://thementalist.fandom.com/wiki/Brenda_Shettrick?oldid=50618
     predicate: recurring
@@ -519,6 +540,13 @@ claims:
     source: src-wiki-s2e20
     subject: p-bret-stiles
     value: Bret Stiles
+  - key: c-p-bret-stiles-photo
+    note: https://www.themoviedb.org/person/56890
+    predicate: photo
+    revealed: S2E20
+    source: src-wiki-s2e20
+    subject: p-bret-stiles
+    value: p-bret-stiles-t.jpg
   - key: c-p-bret-stiles-recurring
     note: https://thementalist.fandom.com/wiki/Bret_Stiles?oldid=50944
     predicate: recurring
@@ -540,6 +568,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-brett-partridge
     value: Brett Partridge
+  - key: c-p-brett-partridge-photo
+    note: https://www.themoviedb.org/person/29795
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-brett-partridge
+    value: p-brett-partridge-t.jpg
   - key: c-p-brett-partridge-recurring
     note: https://thementalist.fandom.com/wiki/Brett_Partridge?oldid=47448
     predicate: recurring
@@ -568,6 +603,13 @@ claims:
     source: src-wiki-s2e20
     subject: p-brother-david
     value: Brother David
+  - key: c-p-brother-david-photo
+    note: https://www.themoviedb.org/person/1344294
+    predicate: photo
+    revealed: S2E20
+    source: src-wiki-s2e20
+    subject: p-brother-david
+    value: p-brother-david-t.jpg
   - key: c-p-brother-david-recurring
     note: https://thementalist.fandom.com/wiki/Brother_David?oldid=48020
     predicate: recurring
@@ -925,6 +967,13 @@ claims:
     source: src-wiki-s2e6
     subject: p-coroner-pat
     value: Coroner Pat
+  - key: c-p-coroner-pat-photo
+    note: https://www.themoviedb.org/person/951896
+    predicate: photo
+    revealed: S2E6
+    source: src-wiki-s2e6
+    subject: p-coroner-pat
+    value: p-coroner-pat-t.jpg
   - key: c-p-coroner-pat-recurring
     note: https://thementalist.fandom.com/wiki/Coroner_Pat?oldid=48821
     predicate: recurring
@@ -953,6 +1002,13 @@ claims:
     source: src-wiki-s3e3
     subject: p-craig-o-laughlin
     value: Craig O'Laughlin
+  - key: c-p-craig-o-laughlin-photo
+    note: https://www.themoviedb.org/person/74409
+    predicate: photo
+    revealed: S3E3
+    source: src-wiki-s3e3
+    subject: p-craig-o-laughlin
+    value: p-craig-o-laughlin-t.jpg
   - key: c-p-craig-o-laughlin-recurring
     note: https://thementalist.fandom.com/wiki/Craig_O'Laughlin?oldid=49688
     predicate: recurring
@@ -988,6 +1044,13 @@ claims:
     source: src-wiki-s7e12
     subject: p-dan-glover
     value: Dan Glover
+  - key: c-p-dan-glover-photo
+    note: https://www.themoviedb.org/person/1194347
+    predicate: photo
+    revealed: S7E12
+    source: src-wiki-s7e12
+    subject: p-dan-glover
+    value: p-dan-glover-t.jpg
   - key: c-p-dan-glover-recurring
     note: https://thementalist.fandom.com/wiki/Dan_Glover?oldid=48850
     predicate: recurring
@@ -1051,6 +1114,13 @@ claims:
     source: src-wiki-s6e19
     subject: p-daniela-welker
     value: Daniela Welker
+  - key: c-p-daniela-welker-photo
+    note: https://www.themoviedb.org/person/1011104
+    predicate: photo
+    revealed: S6E19
+    source: src-wiki-s6e19
+    subject: p-daniela-welker
+    value: p-daniela-welker-t.jpg
   - key: c-p-daniela-welker-recurring
     note: https://thementalist.fandom.com/wiki/Daniela_Welker?oldid=48434
     predicate: recurring
@@ -1065,6 +1135,13 @@ claims:
     source: src-wiki-s7e2
     subject: p-danitra-cass
     value: Danitra Cass
+  - key: c-p-danitra-cass-photo
+    note: https://www.themoviedb.org/person/31647
+    predicate: photo
+    revealed: S7E2
+    source: src-wiki-s7e2
+    subject: p-danitra-cass
+    value: p-danitra-cass-t.jpg
   - key: c-p-danitra-cass-recurring
     note: https://thementalist.fandom.com/wiki/Danitra_Cass?oldid=48212
     predicate: recurring
@@ -1212,6 +1289,13 @@ claims:
     source: src-wiki-s6e7
     subject: p-dennis-abbott
     value: Dennis Abbott
+  - key: c-p-dennis-abbott-photo
+    note: https://www.themoviedb.org/person/17345
+    predicate: photo
+    revealed: S6E7
+    source: src-wiki-s6e7
+    subject: p-dennis-abbott
+    value: p-dennis-abbott-t.jpg
   - key: c-p-dennis-abbott-recurring
     note: https://thementalist.fandom.com/wiki/Dennis_Abbott?oldid=50405
     predicate: recurring
@@ -1548,6 +1632,13 @@ claims:
     source: src-wiki-s3e19
     subject: p-erica-flynn
     value: Erica Flynn
+  - key: c-p-erica-flynn-photo
+    note: https://www.themoviedb.org/person/54882
+    predicate: photo
+    revealed: S3E19
+    source: src-wiki-s3e19
+    subject: p-erica-flynn
+    value: p-erica-flynn-t.jpg
   - key: c-p-erica-flynn-recurring
     note: https://thementalist.fandom.com/wiki/Erica_Flynn?oldid=50484
     predicate: recurring
@@ -1653,6 +1744,13 @@ claims:
     source: src-wiki-s3e11
     subject: p-frank-lopez
     value: Frank Lopez
+  - key: c-p-frank-lopez-photo
+    note: https://www.themoviedb.org/person/6321
+    predicate: photo
+    revealed: S3E11
+    source: src-wiki-s3e11
+    subject: p-frank-lopez
+    value: p-frank-lopez-t.jpg
   - key: c-p-frank-lopez-recurring
     note: https://thementalist.fandom.com/wiki/Frank_Lopez?oldid=50549
     predicate: recurring
@@ -1723,6 +1821,13 @@ claims:
     source: src-wiki-s5e1
     subject: p-gabe-mancini
     value: Gabe Mancini
+  - key: c-p-gabe-mancini-photo
+    note: https://www.themoviedb.org/person/38583
+    predicate: photo
+    revealed: S5E1
+    source: src-wiki-s5e1
+    subject: p-gabe-mancini
+    value: p-gabe-mancini-t.jpg
   - key: c-p-gabe-mancini-recurring
     note: https://thementalist.fandom.com/wiki/Gabe_Mancini?oldid=47377
     predicate: recurring
@@ -1786,6 +1891,13 @@ claims:
     source: src-wiki-s3e1
     subject: p-gale-bertram
     value: Gale Bertram
+  - key: c-p-gale-bertram-photo
+    note: https://www.themoviedb.org/person/33241
+    predicate: photo
+    revealed: S6E2
+    source: src-wiki-s6e2
+    subject: p-gale-bertram
+    value: p-gale-bertram-t.jpg
   - key: c-p-gale-bertram-recurring
     note: https://thementalist.fandom.com/wiki/Gale_Bertram?oldid=50284
     predicate: recurring
@@ -1877,6 +1989,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-grace-van-pelt
     value: Grace Van Pelt
+  - key: c-p-grace-van-pelt-photo
+    note: https://www.themoviedb.org/person/74289
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-grace-van-pelt
+    value: p-grace-van-pelt-t.jpg
   - key: c-p-grace-van-pelt-recurring
     note: https://thementalist.fandom.com/wiki/Grace_Van_Pelt?oldid=50956
     predicate: recurring
@@ -2129,6 +2248,13 @@ claims:
     source: src-wiki-s3e10
     subject: p-j-j-laroche
     value: J.J. LaRoche
+  - key: c-p-j-j-laroche-photo
+    note: https://www.themoviedb.org/person/3201
+    predicate: photo
+    revealed: S3E10
+    source: src-wiki-s3e10
+    subject: p-j-j-laroche
+    value: p-j-j-laroche-t.jpg
   - key: c-p-j-j-laroche-recurring
     note: https://thementalist.fandom.com/wiki/J.J._LaRoche?oldid=50882
     predicate: recurring
@@ -2248,6 +2374,13 @@ claims:
     source: src-wiki-s4e16
     subject: p-jason-cooper
     value: Jason Cooper
+  - key: c-p-jason-cooper-photo
+    note: https://www.themoviedb.org/person/16180
+    predicate: photo
+    revealed: S4E16
+    source: src-wiki-s4e16
+    subject: p-jason-cooper
+    value: p-jason-cooper-t.jpg
   - key: c-p-jason-cooper-recurring
     note: https://thementalist.fandom.com/wiki/Jason_Cooper?oldid=50092
     predicate: recurring
@@ -2479,6 +2612,13 @@ claims:
     source: src-wiki-s5e3
     subject: p-john-hutten
     value: John Hutten
+  - key: c-p-john-hutten-photo
+    note: https://www.themoviedb.org/person/36189
+    predicate: photo
+    revealed: S5E3
+    source: src-wiki-s5e3
+    subject: p-john-hutten
+    value: p-john-hutten-t.jpg
   - key: c-p-john-hutten-recurring
     note: https://thementalist.fandom.com/wiki/John_Hutten?oldid=50523
     predicate: recurring
@@ -2570,6 +2710,13 @@ claims:
     source: src-wiki-s5e1
     subject: p-judge-manchester
     value: Judge Manchester
+  - key: c-p-judge-manchester-photo
+    note: https://www.themoviedb.org/person/44261
+    predicate: photo
+    revealed: S5E1
+    source: src-wiki-s5e1
+    subject: p-judge-manchester
+    value: p-judge-manchester-t.jpg
   - key: c-p-judge-manchester-recurring
     note: https://thementalist.fandom.com/wiki/Judge_Manchester?oldid=47425
     predicate: recurring
@@ -2654,6 +2801,13 @@ claims:
     source: src-wiki-s3e4
     subject: p-karen-cross
     value: Karen Cross
+  - key: c-p-karen-cross-photo
+    note: https://www.themoviedb.org/person/1294
+    predicate: photo
+    revealed: S3E4
+    source: src-wiki-s3e4
+    subject: p-karen-cross
+    value: p-karen-cross-t.jpg
   - key: c-p-karen-cross-recurring
     note: https://thementalist.fandom.com/wiki/Karen_Cross?oldid=48580
     predicate: recurring
@@ -2815,6 +2969,13 @@ claims:
     source: src-wiki-s6e9
     subject: p-kim-fischer
     value: Kim Fischer
+  - key: c-p-kim-fischer-photo
+    note: https://www.themoviedb.org/person/1256020
+    predicate: photo
+    revealed: S6E9
+    source: src-wiki-s6e9
+    subject: p-kim-fischer
+    value: p-kim-fischer-t.jpg
   - key: c-p-kim-fischer-recurring
     note: https://thementalist.fandom.com/wiki/Kim_Fischer?oldid=49682
     predicate: recurring
@@ -2836,6 +2997,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-kimball-cho
     value: Kimball Cho
+  - key: c-p-kimball-cho-photo
+    note: https://www.themoviedb.org/person/52947
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-kimball-cho
+    value: p-kimball-cho-t.jpg
   - key: c-p-kimball-cho-recurring
     note: https://thementalist.fandom.com/wiki/Kimball_Cho?oldid=50720
     predicate: recurring
@@ -2864,6 +3032,13 @@ claims:
     source: src-wiki-s1e7
     subject: p-kristina-frye
     value: Kristina Frye
+  - key: c-p-kristina-frye-photo
+    note: https://www.themoviedb.org/person/25834
+    predicate: photo
+    revealed: S1E7
+    source: src-wiki-s1e7
+    subject: p-kristina-frye
+    value: p-kristina-frye-t.jpg
   - key: c-p-kristina-frye-recurring
     note: https://thementalist.fandom.com/wiki/Kristina_Frye?oldid=50984
     predicate: recurring
@@ -2955,6 +3130,13 @@ claims:
     source: src-wiki-s7e4
     subject: p-lena-abbott
     value: Lena Abbott
+  - key: c-p-lena-abbott-photo
+    note: https://www.themoviedb.org/person/87194
+    predicate: photo
+    revealed: S7E4
+    source: src-wiki-s7e4
+    subject: p-lena-abbott
+    value: p-lena-abbott-t.jpg
   - key: c-p-lena-abbott-recurring
     note: https://thementalist.fandom.com/wiki/Lena_Abbott?oldid=49114
     predicate: recurring
@@ -3025,6 +3207,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-linus-wagner
     value: Linus Wagner
+  - key: c-p-linus-wagner-photo
+    note: https://www.themoviedb.org/person/6752
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-linus-wagner
+    value: p-linus-wagner-t.jpg
   - key: c-p-linus-wagner-recurring
     note: https://thementalist.fandom.com/wiki/Linus_Wagner?oldid=50648
     predicate: recurring
@@ -3053,6 +3242,13 @@ claims:
     source: src-wiki-s4e24
     subject: p-lorelei-martins
     value: Lorelei Martins
+  - key: c-p-lorelei-martins-photo
+    note: https://www.themoviedb.org/person/59192
+    predicate: photo
+    revealed: S4E24
+    source: src-wiki-s4e24
+    subject: p-lorelei-martins
+    value: p-lorelei-martins-t.jpg
   - key: c-p-lorelei-martins-recurring
     note: https://thementalist.fandom.com/wiki/Lorelei_Martins?oldid=50525
     predicate: recurring
@@ -3081,6 +3277,13 @@ claims:
     source: src-wiki-s4e4
     subject: p-luther-wainwright
     value: Luther Wainwright
+  - key: c-p-luther-wainwright-photo
+    note: https://www.themoviedb.org/person/59177
+    predicate: photo
+    revealed: S4E4
+    source: src-wiki-s4e4
+    subject: p-luther-wainwright
+    value: p-luther-wainwright-t.jpg
   - key: c-p-luther-wainwright-recurring
     note: https://thementalist.fandom.com/wiki/Luther_Wainwright?oldid=49082
     predicate: recurring
@@ -3137,6 +3340,13 @@ claims:
     source: src-wiki-s2e17
     subject: p-madeleine-hightower
     value: Madeleine Hightower
+  - key: c-p-madeleine-hightower-photo
+    note: https://www.themoviedb.org/person/53923
+    predicate: photo
+    revealed: S2E17
+    source: src-wiki-s2e17
+    subject: p-madeleine-hightower
+    value: p-madeleine-hightower-t.jpg
   - key: c-p-madeleine-hightower-recurring
     note: https://thementalist.fandom.com/wiki/Madeleine_Hightower?oldid=48380
     predicate: recurring
@@ -3214,6 +3424,13 @@ claims:
     source: src-wiki-s6e16
     subject: p-marcus-pike
     value: Marcus Pike
+  - key: c-p-marcus-pike-photo
+    note: https://www.themoviedb.org/person/1253360
+    predicate: photo
+    revealed: S6E16
+    source: src-wiki-s6e16
+    subject: p-marcus-pike
+    value: p-marcus-pike-t.jpg
   - key: c-p-marcus-pike-recurring
     note: https://thementalist.fandom.com/wiki/Marcus_Pike?oldid=50595
     predicate: recurring
@@ -3459,6 +3676,13 @@ claims:
     source: src-wiki-s6e19
     subject: p-michael-ridley
     value: Michael Ridley
+  - key: c-p-michael-ridley-photo
+    note: https://www.themoviedb.org/person/39389
+    predicate: photo
+    revealed: S6E19
+    source: src-wiki-s6e19
+    subject: p-michael-ridley
+    value: p-michael-ridley-t.jpg
   - key: c-p-michael-ridley-recurring
     note: https://thementalist.fandom.com/wiki/Michael_Ridley?oldid=50604
     predicate: recurring
@@ -3473,6 +3697,13 @@ claims:
     source: src-wiki-s7e1
     subject: p-michelle-vega
     value: Michelle Vega
+  - key: c-p-michelle-vega-photo
+    note: https://www.themoviedb.org/person/146516
+    predicate: photo
+    revealed: S7E1
+    source: src-wiki-s7e1
+    subject: p-michelle-vega
+    value: p-michelle-vega-t.jpg
   - key: c-p-michelle-vega-recurring
     note: https://thementalist.fandom.com/wiki/Michelle_Vega?oldid=49695
     predicate: recurring
@@ -3809,6 +4040,13 @@ claims:
     source: src-wiki-s6e5
     subject: p-oscar-cordero
     value: Oscar Cordero
+  - key: c-p-oscar-cordero-photo
+    note: https://www.themoviedb.org/person/1222174
+    predicate: photo
+    revealed: S6E5
+    source: src-wiki-s6e5
+    subject: p-oscar-cordero
+    value: p-oscar-cordero-t.jpg
   - key: c-p-oscar-cordero-recurring
     note: https://thementalist.fandom.com/wiki/Oscar_Cordero?oldid=50848
     predicate: recurring
@@ -3830,6 +4068,13 @@ claims:
     source: src-wiki-s3e22
     subject: p-osvaldo-ardiles
     value: Osvaldo Ardiles
+  - key: c-p-osvaldo-ardiles-photo
+    note: https://www.themoviedb.org/person/146162
+    predicate: photo
+    revealed: S3E22
+    source: src-wiki-s3e22
+    subject: p-osvaldo-ardiles
+    value: p-osvaldo-ardiles-t.jpg
   - key: c-p-osvaldo-ardiles-recurring
     note: https://thementalist.fandom.com/wiki/Osvaldo_Ardiles?oldid=49088
     predicate: recurring
@@ -3865,6 +4110,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-patrick-jane
     value: Patrick Jane
+  - key: c-p-patrick-jane-photo
+    note: https://www.themoviedb.org/person/1284159
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-patrick-jane
+    value: p-patrick-jane-t.jpg
   - key: c-p-patrick-jane-recurring
     note: https://thementalist.fandom.com/wiki/Patrick_Jane?oldid=50952
     predicate: recurring
@@ -3928,6 +4180,13 @@ claims:
     source: src-wiki-s3e2
     subject: p-pete-barsocky
     value: Pete Barsocky
+  - key: c-p-pete-barsocky-photo
+    note: https://www.themoviedb.org/person/22132
+    predicate: photo
+    revealed: S3E2
+    source: src-wiki-s3e2
+    subject: p-pete-barsocky
+    value: p-pete-barsocky-t.jpg
   - key: c-p-pete-barsocky-recurring
     note: https://thementalist.fandom.com/wiki/Pete_Barsocky?oldid=47657
     predicate: recurring
@@ -4124,6 +4383,13 @@ claims:
     source: src-wiki-s5e1
     subject: p-reede-smith
     value: Reede Smith
+  - key: c-p-reede-smith-photo
+    note: https://www.themoviedb.org/person/173995
+    predicate: photo
+    revealed: S6E2
+    source: src-wiki-s6e2
+    subject: p-reede-smith
+    value: p-reede-smith-t.jpg
   - key: c-p-reede-smith-recurring
     note: https://thementalist.fandom.com/wiki/Reede_Smith?oldid=50948
     predicate: recurring
@@ -4159,6 +4425,13 @@ claims:
     source: src-wiki-s4e7
     subject: p-richard-haibach
     value: Richard Haibach
+  - key: c-p-richard-haibach-photo
+    note: https://www.themoviedb.org/person/15338
+    predicate: photo
+    revealed: S4E7
+    source: src-wiki-s4e7
+    subject: p-richard-haibach
+    value: p-richard-haibach-t.jpg
   - key: c-p-richard-haibach-recurring
     note: https://thementalist.fandom.com/wiki/Richard_Haibach?oldid=49525
     predicate: recurring
@@ -4208,6 +4481,13 @@ claims:
     source: src-wiki-s4e2
     subject: p-rick-tork
     value: Rick Tork
+  - key: c-p-rick-tork-photo
+    note: https://www.themoviedb.org/person/943154
+    predicate: photo
+    revealed: S4E2
+    source: src-wiki-s4e2
+    subject: p-rick-tork
+    value: p-rick-tork-t.jpg
   - key: c-p-rick-tork-recurring
     note: https://thementalist.fandom.com/wiki/Rick_Tork?oldid=48868
     predicate: recurring
@@ -4229,6 +4509,13 @@ claims:
     source: src-wiki-s5e5
     subject: p-robert-kirkland
     value: Robert Kirkland
+  - key: c-p-robert-kirkland-photo
+    note: https://www.themoviedb.org/person/18472
+    predicate: photo
+    revealed: S5E5
+    source: src-wiki-s5e5
+    subject: p-robert-kirkland
+    value: p-robert-kirkland-t.jpg
   - key: c-p-robert-kirkland-recurring
     note: https://thementalist.fandom.com/wiki/Robert_Kirkland?oldid=50683
     predicate: recurring
@@ -4292,6 +4579,13 @@ claims:
     source: src-wiki-s1e23
     subject: p-rosalind-harker
     value: Rosalind Harker
+  - key: c-p-rosalind-harker-photo
+    note: https://www.themoviedb.org/person/3128
+    predicate: photo
+    revealed: S1E23
+    source: src-wiki-s1e23
+    subject: p-rosalind-harker
+    value: p-rosalind-harker-t.jpg
   - key: c-p-rosalind-harker-recurring
     note: https://thementalist.fandom.com/wiki/Rosalind_Harker?oldid=40363
     predicate: recurring
@@ -4327,6 +4621,13 @@ claims:
     source: src-wiki-s2e2
     subject: p-roy-carmen
     value: Roy Carmen
+  - key: c-p-roy-carmen-photo
+    note: https://www.themoviedb.org/person/41517
+    predicate: photo
+    revealed: S2E2
+    source: src-wiki-s2e2
+    subject: p-roy-carmen
+    value: p-roy-carmen-t.jpg
   - key: c-p-roy-carmen-recurring
     note: https://thementalist.fandom.com/wiki/Roy_Carmen?oldid=50445
     predicate: recurring
@@ -4397,6 +4698,13 @@ claims:
     source: src-wiki-s4e1
     subject: p-sally-carter
     value: Sally Carter
+  - key: c-p-sally-carter-photo
+    note: https://www.themoviedb.org/person/37026
+    predicate: photo
+    revealed: S4E1
+    source: src-wiki-s4e1
+    subject: p-sally-carter
+    value: p-sally-carter-t.jpg
   - key: c-p-sally-carter-recurring
     note: https://thementalist.fandom.com/wiki/Sally_Carter?oldid=47499
     predicate: recurring
@@ -4418,6 +4726,13 @@ claims:
     source: src-wiki-s2e1
     subject: p-sam-bosco
     value: Sam Bosco
+  - key: c-p-sam-bosco-photo
+    note: https://www.themoviedb.org/person/11067
+    predicate: photo
+    revealed: S2E1
+    source: src-wiki-s2e1
+    subject: p-sam-bosco
+    value: p-sam-bosco-t.jpg
   - key: c-p-sam-bosco-recurring
     note: https://thementalist.fandom.com/wiki/Sam_Bosco?oldid=50909
     predicate: recurring
@@ -4439,6 +4754,13 @@ claims:
     source: src-wiki-s3e2
     subject: p-samantha-barsocky
     value: Samantha Barsocky
+  - key: c-p-samantha-barsocky-photo
+    note: https://www.themoviedb.org/person/97260
+    predicate: photo
+    revealed: S3E2
+    source: src-wiki-s3e2
+    subject: p-samantha-barsocky
+    value: p-samantha-barsocky-t.jpg
   - key: c-p-samantha-barsocky-recurring
     note: https://thementalist.fandom.com/wiki/Samantha_Barsocky?oldid=47576
     predicate: recurring
@@ -4474,6 +4796,13 @@ claims:
     source: src-wiki-s3e19
     subject: p-sarah-harrigan
     value: Sarah Harrigan
+  - key: c-p-sarah-harrigan-photo
+    note: https://www.themoviedb.org/person/61219
+    predicate: photo
+    revealed: S3E19
+    source: src-wiki-s3e19
+    subject: p-sarah-harrigan
+    value: p-sarah-harrigan-t.jpg
   - key: c-p-sarah-harrigan-recurring
     note: https://thementalist.fandom.com/wiki/Sarah_Harrigan?oldid=50195
     predicate: recurring
@@ -4607,6 +4936,13 @@ claims:
     source: src-wiki-s1e10
     subject: p-sophie-miller
     value: Sophie Miller
+  - key: c-p-sophie-miller-photo
+    note: https://www.themoviedb.org/person/126932
+    predicate: photo
+    revealed: S1E10
+    source: src-wiki-s1e10
+    subject: p-sophie-miller
+    value: p-sophie-miller-t.jpg
   - key: c-p-sophie-miller-recurring
     note: https://thementalist.fandom.com/wiki/Sophie_Miller?oldid=49828
     predicate: recurring
@@ -4656,6 +4992,13 @@ claims:
     source: src-wiki-s3e21
     subject: p-steve-rigsby
     value: Steve Rigsby
+  - key: c-p-steve-rigsby-photo
+    note: https://www.themoviedb.org/person/4520
+    predicate: photo
+    revealed: S3E21
+    source: src-wiki-s3e21
+    subject: p-steve-rigsby
+    value: p-steve-rigsby-t.jpg
   - key: c-p-steve-rigsby-recurring
     note: https://thementalist.fandom.com/wiki/Steve_Rigsby?oldid=48364
     predicate: recurring
@@ -4677,6 +5020,13 @@ claims:
     source: src-wiki-s2e20
     subject: p-steven-wench
     value: Steven Wench
+  - key: c-p-steven-wench-photo
+    note: https://www.themoviedb.org/person/1367109
+    predicate: photo
+    revealed: S2E20
+    source: src-wiki-s2e20
+    subject: p-steven-wench
+    value: p-steven-wench-t.jpg
   - key: c-p-steven-wench-recurring
     note: https://thementalist.fandom.com/wiki/Steven_Wench?oldid=50089
     predicate: recurring
@@ -4726,6 +5076,13 @@ claims:
     source: src-wiki-s4e8
     subject: p-summer-edgecombe
     value: Summer Edgecombe
+  - key: c-p-summer-edgecombe-photo
+    note: https://www.themoviedb.org/person/19664
+    predicate: photo
+    revealed: S4E8
+    source: src-wiki-s4e8
+    subject: p-summer-edgecombe
+    value: p-summer-edgecombe-t.jpg
   - key: c-p-summer-edgecombe-recurring
     note: https://thementalist.fandom.com/wiki/Summer_Edgecombe?oldid=49571
     predicate: recurring
@@ -4740,6 +5097,13 @@ claims:
     source: src-wiki-s4e7
     subject: p-susan-darcy
     value: Susan Darcy
+  - key: c-p-susan-darcy-photo
+    note: https://www.themoviedb.org/person/65797
+    predicate: photo
+    revealed: S4E7
+    source: src-wiki-s4e7
+    subject: p-susan-darcy
+    value: p-susan-darcy-t.jpg
   - key: c-p-susan-darcy-recurring
     note: https://thementalist.fandom.com/wiki/Susan_Darcy?oldid=49115
     predicate: recurring
@@ -4782,6 +5146,13 @@ claims:
     source: src-wiki-s5e9
     subject: p-tamsin-wade
     value: Tamsin Wade
+  - key: c-p-tamsin-wade-photo
+    note: https://www.themoviedb.org/person/53651
+    predicate: photo
+    revealed: S5E9
+    source: src-wiki-s5e9
+    subject: p-tamsin-wade
+    value: p-tamsin-wade-t.jpg
   - key: c-p-tamsin-wade-recurring
     note: https://thementalist.fandom.com/wiki/Tamsin_Wade?oldid=50775
     predicate: recurring
@@ -4838,6 +5209,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-teresa-lisbon
     value: Teresa Lisbon
+  - key: c-p-teresa-lisbon-photo
+    note: https://www.themoviedb.org/person/17346
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-teresa-lisbon
+    value: p-teresa-lisbon-t.jpg
   - key: c-p-teresa-lisbon-recurring
     note: https://thementalist.fandom.com/wiki/Teresa_Lisbon?oldid=50804
     predicate: recurring
@@ -4894,6 +5272,13 @@ claims:
     source: src-wiki-s1e2
     subject: p-thomas-mcallister
     value: Thomas McAllister
+  - key: c-p-thomas-mcallister-photo
+    note: https://www.themoviedb.org/person/3982
+    predicate: photo
+    revealed: S1E2
+    source: src-wiki-s1e2
+    subject: p-thomas-mcallister
+    value: p-thomas-mcallister-t.jpg
   - key: c-p-thomas-mcallister-recurring
     note: https://thementalist.fandom.com/wiki/Thomas_McAllister?oldid=50681
     predicate: recurring
@@ -5013,6 +5398,13 @@ claims:
     source: src-wiki-s5e7
     subject: p-tommy-volker
     value: Tommy Volker
+  - key: c-p-tommy-volker-photo
+    note: https://www.themoviedb.org/person/31166
+    predicate: photo
+    revealed: S5E7
+    source: src-wiki-s5e7
+    subject: p-tommy-volker
+    value: p-tommy-volker-t.jpg
   - key: c-p-tommy-volker-recurring
     note: https://thementalist.fandom.com/wiki/Tommy_Volker?oldid=50785
     predicate: recurring
@@ -5146,6 +5538,13 @@ claims:
     source: src-wiki-s1e3
     subject: p-virgil-minelli
     value: Virgil Minelli
+  - key: c-p-virgil-minelli-photo
+    note: https://www.themoviedb.org/person/21142
+    predicate: photo
+    revealed: S1E3
+    source: src-wiki-s1e3
+    subject: p-virgil-minelli
+    value: p-virgil-minelli-t.jpg
   - key: c-p-virgil-minelli-recurring
     note: https://thementalist.fandom.com/wiki/Virgil_Minelli?oldid=49854
     predicate: recurring
@@ -5195,6 +5594,13 @@ claims:
     source: src-wiki-s2e13
     subject: p-walter-mashburn
     value: Walter Mashburn
+  - key: c-p-walter-mashburn-photo
+    note: https://www.themoviedb.org/person/156590
+    predicate: photo
+    revealed: S2E13
+    source: src-wiki-s2e13
+    subject: p-walter-mashburn
+    value: p-walter-mashburn-t.jpg
   - key: c-p-walter-mashburn-recurring
     note: https://thementalist.fandom.com/wiki/Walter_Mashburn?oldid=50910
     predicate: recurring
@@ -5230,6 +5636,13 @@ claims:
     source: src-wiki-s1e1
     subject: p-wayne-rigsby
     value: Wayne Rigsby
+  - key: c-p-wayne-rigsby-photo
+    note: https://www.themoviedb.org/person/61527
+    predicate: photo
+    revealed: S1E1
+    source: src-wiki-s1e1
+    subject: p-wayne-rigsby
+    value: p-wayne-rigsby-t.jpg
   - key: c-p-wayne-rigsby-recurring
     note: https://thementalist.fandom.com/wiki/Wayne_Rigsby?oldid=50606
     predicate: recurring

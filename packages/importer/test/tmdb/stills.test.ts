@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { downloadStills, isJpeg, stillUrl } from "../../src/tmdb/stills.ts";
+import { downloadImages, downloadStills, isJpeg, stillUrl } from "../../src/tmdb/stills.ts";
 
 const root = mkdtempSync(join(tmpdir(), "imp-stills-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -93,5 +93,41 @@ describe("downloadStills", () => {
     expect(isJpeg(JPEG)).toBe(true);
     expect(isJpeg(Buffer.from([0xff, 0xd8]))).toBe(false);
     expect(isJpeg(Buffer.from("<html>"))).toBe(false);
+  });
+});
+
+describe("downloadImages (shared downloader)", () => {
+  it("downloads <file> from the job url, validated as JPEG, and reports which files are present", async () => {
+    const d = dir();
+    const { f, urls } = fake((u) => (u.endsWith("/bad") ? new Response("", { status: 404 }) : bytes(JPEG)));
+    const r = await downloadImages(
+      [{ file: "p-a-t.jpg", url: "https://x.test/a" }, { file: "p-b-f.jpg", url: "https://x.test/bad" }],
+      { dir: d, fetch: f, filePattern: /^p-[a-z0-9-]+\.jpg$/ },
+    );
+    expect(urls.sort()).toEqual(["https://x.test/a", "https://x.test/bad"]);
+    expect(r).toMatchObject({ downloaded: 1, skipped: 0, failed: 1 });
+    expect([...r.present]).toEqual(["p-a-t.jpg"]);
+    expect(readdirSync(d)).toEqual(["p-a-t.jpg"]);
+  });
+
+  it("offline still reports an existing valid file as present and never calls fetch", async () => {
+    const d = dir();
+    await downloadImages([{ file: "p-a-t.jpg", url: "https://x.test/a" }], { dir: d, fetch: fake(() => bytes(JPEG)).f, filePattern: /^p-.*\.jpg$/ });
+    const never = (async () => {
+      throw new Error("fetch must not be called");
+    }) as unknown as typeof fetch;
+    const r = await downloadImages(
+      [{ file: "p-a-t.jpg", url: "https://x.test/a" }, { file: "p-b-t.jpg", url: "https://x.test/b" }],
+      { dir: d, fetch: never, offline: true, filePattern: /^p-.*\.jpg$/ },
+    );
+    expect([...r.present]).toEqual(["p-a-t.jpg"]);
+    expect(r).toMatchObject({ downloaded: 0, skipped: 1, failed: 1 });
+  });
+
+  it("refuses a file name that does not match the pattern", async () => {
+    const { f, urls } = fake(() => bytes(JPEG));
+    const r = await downloadImages([{ file: "../p-a.jpg", url: "https://x.test/a" }], { dir: dir(), fetch: f, filePattern: /^p-[a-z-]+\.jpg$/ });
+    expect(r.failed).toBe(1);
+    expect(urls).toEqual([]);
   });
 });

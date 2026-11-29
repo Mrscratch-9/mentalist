@@ -5,6 +5,7 @@ import {
 } from "../src/index.ts";
 import { dbWith } from "./helpers.ts";
 import { ID, tiny } from "./fixture.ts";
+import { clm } from "./helpers.ts";
 
 const tr = (targetId: string, field: Translation["field"], text: string): Translation => ({
   targetId, field, lang: "es", text,
@@ -98,6 +99,18 @@ describe("T1a translations: language and fallback", () => {
     expect(inLanguage(e, "es-MX").lang).toBe("es");
     expect(inLanguage(e, "en")).toBe(e);
     expect(inLanguage(e, "EN").lang).toBe("en");
+  });
+});
+
+describe("T4 photo claims", () => {
+  it("a photo value is a file name read by code: never translated, and as visible as its row", () => {
+    const base = tiny();
+    const data = { ...base, claims: [...base.claims, clm("c_photo_orla", ID.orla, "photo", 4, { value: "p-orla-f.jpg" })], translations: [tr("c_photo_orla", "value", "ES_photo")] };
+    const es = inLanguage(new KnowledgeEngine(dbWith(data)), "es");
+    const c = es.getClaim(P(6), claimId("c_photo_orla"));
+    expect([c.value, c.valueLang]).toEqual(["p-orla-f.jpg", "en"]);
+    expect(es.listClaims(P(3), { predicate: "photo" })).toEqual([]);
+    expect(es.listClaims(P(4), { predicate: "photo" })).toHaveLength(1);
   });
 });
 

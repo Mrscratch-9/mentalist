@@ -126,3 +126,28 @@ describe("actor claims are revealed only where the episode credits that actor (c
     expect(actorClaims.length).toBeGreaterThan(mainPilot);
   });
 });
+
+describe("character photos are gated and attributed (counts only)", () => {
+  const photos = genClaims.filter((c) => c.predicate === "photo");
+  const introduced = new Map(persons.map((e) => [e.key, e.introduced]));
+  const actorAt = new Map(genClaims.filter((c) => c.predicate === "actor").map((c) => [c.subject, c.revealed]));
+
+  it("every photo is a plain <person key>-f|t.jpg of an imported person, once per person", () => {
+    expect(photos.length).toBeGreaterThan(0);
+    expect(photos.filter((c) => !personKeys.has(c.subject) || c.value !== `${c.subject}-f.jpg` && c.value !== `${c.subject}-t.jpg`).length).toBe(0);
+    expect(new Set(photos.map((c) => c.subject)).size).toBe(photos.length);
+  });
+
+  it("is never revealed before the person's introduction nor before the person's actor claim; a mystery identity's photo only with its actor claim", () => {
+    expect(photos.filter((c) => order(c.revealed) < order(introduced.get(c.subject)!)).length).toBe(0);
+    expect(photos.filter((c) => actorAt.has(c.subject) && order(c.revealed) < order(actorAt.get(c.subject)!)).length).toBe(0);
+    const redJohn = photos.filter((c) => c.subject === "p-red-john");
+    expect(redJohn.filter((c) => actorAt.get(c.subject) === undefined || order(c.revealed) < order(actorAt.get(c.subject)!)).length).toBe(0);
+  });
+
+  it("records where each photo comes from: a Fandom file page or a TMDB page, with a source key", () => {
+    const bad = photos.filter((c) => !c.source || !/^https:\/\/(thementalist\.fandom\.com\/wiki\/File:|www\.themoviedb\.org)/.test(c.note ?? ""));
+    expect(bad.length).toBe(0);
+    expect(photos.filter((c) => c.value!.endsWith("-f.jpg") && !(c.note ?? "").includes("/File:")).length).toBe(0);
+  });
+});

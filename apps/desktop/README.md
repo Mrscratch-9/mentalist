@@ -145,3 +145,9 @@ Each recurring person is a fixed-width card (124px): the name on one line with a
 
 - `public/images/stills/<SxEy>.jpg` (151 TMDB w300 stills, about 2.3 MiB, gitignored) are written by `pnpm data:import` (online; `--offline` downloads nothing, existing valid JPEGs are skipped, 20 s per-request timeout).
 - Served by the tiles protocol at `tiles://localhost/images/stills/<name>.jpg` (`http://tiles.localhost/...` on Windows; plain `[A-Za-z0-9_-]+.jpg` names only), browser `/images/stills/...`. `tauri.conf.json` bundles the directory; `build.rs` creates it when missing (no files = no thumbnails, the build still works); `vite build` drops `dist/images` so the stills are not embedded twice.
+
+## Character photos (T4)
+
+- `public/images/characters/p-<slug>-f.jpg` (Fandom) or `-t.jpg` (TMDB w185 actor profile) are written by `pnpm data:import` (gitignored, shipped only in the installer; same JPEG validation, atomic write, skip existing, offline and timeout rules as the stills). Rule: the first Fandom image of the character page (MediaWiki `pageimages`, JPEG only), else the TMDB profile photo of the actor credited for that character. The Fandom image CDN (`static.wikia.nocookie.net`) answers non-browser clients with a Cloudflare challenge, which the importer does not work around: those downloads fail and the TMDB photo is used.
+- Canon: one `photo` claim per character (value = file name, note = attribution URL: Fandom file page or TMDB person page), gated like any claim: a TMDB photo is revealed at the episode whose credit it came from, a mystery identity (Red John) only with its actor claim. The home reads it as `CharacterModel.photo`; the strip and the Cast tab show it and keep the initials monogram when there is none or it fails to load. The Credits tab lists one line per source kind shown.
+- Served by the tiles protocol at `tiles://localhost/images/characters/<name>.jpg` (same name guard as the stills, `tiles.rs` `ImageSet::Characters`).

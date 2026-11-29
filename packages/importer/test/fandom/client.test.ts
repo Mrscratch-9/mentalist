@@ -172,3 +172,39 @@ describe.skipIf(process.env.FANDOM_LIVE !== "1")("live (opt-in)", () => {
   });
 
 });
+
+describe("FandomClient.getPageImages", () => {
+  const body = {
+    query: {
+      pages: [
+        { pageid: 1, title: "Patrick Jane", pageimage: "Patrick_Jane12.jpg", thumbnail: { source: "https://img.test/pj.jpg/scale-to-width-down/300?cb=1", width: 300, height: 200 } },
+        { pageid: 2, title: "No Image" },
+        { title: "Gone", missing: true },
+      ],
+    },
+  };
+
+  it("asks the API for the page image thumbnail and returns file + url per title (none for pages without one)", async () => {
+    const f = fake([json(body)]);
+    const c = new FandomClient(opts(f.fn));
+    const m = await c.getPageImages(["Patrick Jane", "No Image", "Gone"]);
+    expect([...m.keys()]).toEqual(["Patrick Jane"]);
+    expect(m.get("Patrick Jane")).toEqual({ file: "Patrick_Jane12.jpg", url: "https://img.test/pj.jpg/scale-to-width-down/300?cb=1" });
+    const q = f.calls[0]!.searchParams;
+    expect(q.get("prop")).toBe("pageimages");
+    expect(q.get("piprop")).toBe("thumbnail|name");
+    expect(q.get("pithumbsize")).toBe("300");
+    expect(q.get("titles")).toBe("Patrick Jane|No Image|Gone");
+  });
+
+  it("batches by 50 titles and is answered from the cache offline (error on a miss)", async () => {
+    const dir = tmp();
+    const titles = Array.from({ length: 51 }, (_, i) => `T${i}`);
+    const f = fake([json({ query: { pages: [] } }), json({ query: { pages: [] } })]);
+    await new FandomClient(opts(f.fn, { cache: new FandomCache({ dir }) })).getPageImages(titles);
+    expect(f.calls).toHaveLength(2);
+    const off = new FandomClient(opts(fake([]).fn, { cache: new FandomCache({ dir, offline: true }) }));
+    expect((await off.getPageImages(titles)).size).toBe(0);
+    await expect(off.getPageImages(["Other"])).rejects.toThrow(/offline mode/);
+  });
+});

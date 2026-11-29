@@ -88,9 +88,9 @@ export type TranslationField = (typeof TRANSLATION_FIELDS)[number];
 
 /**
  * Predicates whose `value` is read by code (not shown as prose); their values are never translated:
- * role enum, "lat,lon", and the "true" flags the app keys on.
+ * role enum, "lat,lon", the "true" flags the app keys on, and the photo file name.
  */
-export const NON_TEXT_PREDICATES: readonly string[] = [ROLE_IN_CASE, COORDINATES, "recurring", "team_base", "red_john_smiley"];
+export const NON_TEXT_PREDICATES: readonly string[] = [ROLE_IN_CASE, COORDINATES, "recurring", "team_base", "red_john_smiley", "photo"];
 
 /** The language every canon text is authored in; the fallback of every translated field. */
 export const BASE_LANG = "en";

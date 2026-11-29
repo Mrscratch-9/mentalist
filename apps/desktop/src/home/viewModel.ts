@@ -11,7 +11,8 @@
  *   part_of_case                   pin -> case link (object = case entity)
  *   role_in_case                   case file roles (core predicate)
  *   recurring                      "true" on a person puts them in the characters strip
- *   actor                          shown on the characters strip when the person has no current role (never the Fandom job)
+ *   actor                          the credited actor (cast section only, never the strip; never the Fandom job)
+ *   photo                          file name in the characters image set (T4), shown on the strip and in the cast section
  *   team_base                      "true" on a location marks the team's current base (map camera, see currentBase)
  *
  * Language (T1a): every builder takes an optional `lang` (default DEFAULT_LANG = "es") and reads the engine through
@@ -65,16 +66,26 @@ export interface CharacterModel {
   initials: string;
   /** Watched episodes the character appears in (engine, gated); null when no appearance is on file. */
   episodes: number | null;
+  /** Photo file name (gated: only once its claim is revealed, so never before the character); null keeps the monogram. */
+  photo: string | null;
 }
 
-/** One row of the cast section: a character with the actor and the number of watched episodes. */
-export type CastRow = Pick<CharacterModel, "id" | "name" | "actor" | "episodes">;
+/** One row of the cast section: a character with the photo, the actor and the number of watched episodes. */
+export type CastRow = Pick<CharacterModel, "id" | "name" | "actor" | "episodes" | "photo" | "initials">;
 
 /** Most episodes first (unknown count last), then by name. */
 export function buildCastRows(characters: CharacterModel[]): CastRow[] {
   return characters
-    .map(({ id, name, actor, episodes }) => ({ id, name, actor, episodes }))
+    .map(({ id, name, actor, episodes, photo, initials }) => ({ id, name, actor, episodes, photo, initials }))
     .sort((a, b) => (b.episodes ?? -1) - (a.episodes ?? -1) || a.name.localeCompare(b.name));
+}
+
+export type PhotoSource = "fandom" | "tmdb";
+
+/** Where the photos shown come from, once each, by the file-name suffix the importer writes (-f Fandom, -t TMDB). For the credits. */
+export function photoSources(characters: Array<Pick<CharacterModel, "photo">>): PhotoSource[] {
+  const kinds = new Set(characters.map((c) => /-([ft]).jpg$/.exec(c.photo ?? "")?.[1]));
+  return [...(kinds.has("f") ? (["fandom"] as const) : []), ...(kinds.has("t") ? (["tmdb"] as const) : [])];
 }
 
 export type LegendKind = "smiley" | "landmark" | "linked" | "hover";
@@ -169,7 +180,7 @@ export function buildHomeModel(base: KnowledgeEngine, p: CoreProgress, lang: Lan
     .sort(byIntro)
     .map((e) => {
       const name = val(e.id, "name") ?? t(uiOf(lang), "cast.unnamed");
-      return { id: e.id, name, role: val(e.id, "role"), actor: val(e.id, "actor"), initials: initialsOf(name), episodes: appearances.get(e.id) ?? null };
+      return { id: e.id, name, role: val(e.id, "role"), actor: val(e.id, "actor"), initials: initialsOf(name), episodes: appearances.get(e.id) ?? null, photo: val(e.id, "photo") };
     });
 
   const legend: LegendItem[] = [];

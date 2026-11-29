@@ -29,6 +29,8 @@ interface ApiPage {
   missing?: boolean;
   revisions?: Array<{ revid?: number; slots?: { main?: { content?: string } } }>;
   categories?: Array<{ title: string }>;
+  pageimage?: string;
+  thumbnail?: { source?: string };
 }
 interface ApiResponse {
   error?: { code?: string; info?: string };
@@ -46,6 +48,12 @@ class RetryableError extends Error {
     super(message);
     this.retryAfterMs = retryAfterMs;
   }
+}
+
+/** The lead image of a page: its file name and a ~300 px thumbnail URL. */
+export interface PageImage {
+  file: string;
+  url: string;
 }
 
 export class FandomClient {
@@ -212,6 +220,26 @@ export class FandomClient {
     await this.store(pages);
     if (this.cache) await this.cache.putResponse(memberKey, { titles: pages.map((p) => p.title) });
     return pages;
+  }
+
+  /**
+   * Lead image (MediaWiki `pageimages`: the infobox / first image) of each title, in batches of 50. Titles with no
+   * image or no page are absent from the map. Goes through the same request cache as every other call (offline: cache
+   * only, an uncached batch throws).
+   */
+  async getPageImages(titles: string[]): Promise<Map<string, PageImage>> {
+    const out = new Map<string, PageImage>();
+    for (let i = 0; i < titles.length; i += 50) {
+      await this.paged(
+        { prop: "pageimages", piprop: "thumbnail|name", pithumbsize: "300", titles: titles.slice(i, i + 50).join("|") },
+        (r) => {
+          for (const p of r.query?.pages ?? []) {
+            if (!p.missing && p.pageimage && p.thumbnail?.source) out.set(p.title, { file: p.pageimage, url: p.thumbnail.source });
+          }
+        },
+      );
+    }
+    return out;
   }
 
   /** Map from each requested title to its redirect target (itself when not a redirect). */

@@ -6,21 +6,25 @@ import { parseArgs } from "node:util";
 import { EnvError, formatError, loadDir, UsageError, validate } from "@mentalist/pipeline";
 import { FandomCache } from "./fandom/cache.ts";
 import { parseCharacterPage, type CharacterRecord } from "./fandom/characters.ts";
-import { FandomClient, type FandomPage } from "./fandom/client.ts";
+import { FandomClient, type FandomPage, type PageImage } from "./fandom/client.ts";
 import { parseEpisodePage, type EpisodeRecord } from "./fandom/episodes.ts";
 import { assemble, collectLinkTargets, type Report } from "./generate/assemble.ts";
 import { codeOf, DEFAULT_WIKI_BASE } from "./generate/common.ts";
 import { stillFile, type OutEpisode } from "./generate/episodes.ts";
 import { downloadStills, type StillJob } from "./tmdb/stills.ts";
+import { photoCandidates, resolvePhotos, tmdbProfiles, type PhotoCandidate, type ResolveResult, type TmdbProfile } from "./generate/photos.ts";
+import { normTitle } from "./generate/common.ts";
 import { fetchEpisodeTranslations, type EpisodeTranslations } from "./generate/translations.ts";
 import { FILE_NAMES, renderYaml, writeGenerated } from "./generate/write.ts";
 import { loadSettings } from "./settings.ts";
-import { MAX_SEASON, MIN_SEASON, TmdbClient, type TmdbEpisode } from "./tmdb/client.ts";
+import { MAX_SEASON, MIN_SEASON, TmdbClient, type TmdbCredit, type TmdbEpisode } from "./tmdb/client.ts";
 
 const USAGE = "Usage: pnpm data:import [--skip-tmdb] [--offline] [--cache-dir <dir>]";
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 /** Bundled thumbnails: served as tiles://localhost/images/stills/<file> (see apps/desktop/src-tauri/src/tiles.rs). */
 const STILLS_DIR = join(ROOT, "apps", "desktop", "public", "images", "stills");
+/** Bundled character photos: served as tiles://localhost/images/characters/<file> (same protocol route as the stills). */
+const PHOTOS_DIR = join(ROOT, "apps", "desktop", "public", "images", "characters");
 const CHARACTER_CATEGORIES = ["Characters", "Main characters", "Recurring characters", "Minor Characters", "Side Characters"];
 
 export interface CliArgs {
@@ -66,12 +70,39 @@ function printReport(r: Report, tmdbUsed: boolean, tr: (EpisodeTranslations & { 
   line("guest credits before introduction", r.guestBeforeIntroduction);
   line("credit appears_in claims added", r.creditClaims);
   line("credit names unmatched / ambiguous / before introduction", `${r.creditUnmatched} / ${r.creditAmbiguous} / ${r.creditBeforeIntroduction}`);
+  line("character photos (Fandom / TMDB / held back)", `${r.photosFandom} / ${r.photosTmdb} / ${r.photosHeld}`);
   line("fans items", r.fans);
   line("fans spoils_up_to per season", r.fansBySeason);
   line("fans items with unresolved links", r.fanUnresolvedLinkItems);
   line("fans items without own episode", r.fanNoOwnEpisodeItems);
   if (tr) line(`episode translations (${tr.lang}): synopses/missing`, `${tr.stats.synopses}/${tr.stats.missing}`);
   else if (tmdbUsed) line("episode translations", "skipped (no secondary-language data)");
+}
+
+/**
+ * Photos of the characters on the strip (main and recurring): the first Fandom image of the page, else the TMDB profile
+ * of the credited actor. Offline without a cached image lookup: only the files already on disk are kept.
+ */
+async function loadPhotos(
+  client: FandomClient,
+  characters: CharacterRecord[],
+  credits: Map<string, TmdbCredit[]> | undefined,
+  wikiBase: string,
+  offline: boolean,
+): Promise<ResolveResult> {
+  const strip = characters.filter((c) => c.first && c.categories.some((x) => /^(main|recurring) characters$/i.test(x)));
+  let fandom = new Map<string, PageImage>();
+  try {
+    fandom = await client.getPageImages(strip.map((c) => c.pageTitle));
+  } catch (e) {
+    if (!offline) throw e;
+    console.log("character images: lookup skipped (offline, no cache)");
+  }
+  const profiles = credits ? tmdbProfiles(credits, strip.filter((c) => c.actor)) : new Map<string, TmdbProfile>();
+  const cands = new Map<string, PhotoCandidate[]>(
+    strip.map((c) => [normTitle(c.pageTitle), photoCandidates(c.pageTitle, { fandom: fandom.get(c.pageTitle) ?? null, tmdb: profiles.get(normTitle(c.pageTitle)) ?? null }, { wikiBase })]),
+  );
+  return resolvePhotos(cands, { dir: PHOTOS_DIR, offline });
 }
 
 async function run(args: CliArgs): Promise<number> {
@@ -117,8 +148,12 @@ async function run(args: CliArgs): Promise<number> {
 
   let tmdb: TmdbEpisode[] | undefined;
   let translations: (EpisodeTranslations & { lang: string }) | undefined;
+  let photoRun: ResolveResult | undefined;
   const { docs, report } = await (async () => {
-    if (args.skipTmdb) return assemble({ ...base, redirects, tmdb });
+    if (args.skipTmdb) {
+      photoRun = await loadPhotos(client, characters, undefined, wikiBase, args.offline);
+      return assemble({ ...base, redirects, tmdb, photos: photoRun.picks });
+    }
     const t = new TmdbClient({ apiKey: settings.tmdbApiKey, showId: settings.tmdbShowId, cacheDir: join(cacheRoot, "tmdb"), offline: args.offline });
     tmdb = await t.getAllSeasons(settings.tmdbLanguage);
     // Per-episode credits (main cast included). Offline without that cache: skipped, like the translations.
@@ -129,7 +164,8 @@ async function run(args: CliArgs): Promise<number> {
       if (!args.offline) throw e;
       console.log("episode credits: skipped (offline, no cache)");
     }
-    const out = assemble({ ...base, redirects, tmdb, credits });
+    photoRun = await loadPhotos(client, characters, credits, wikiBase, args.offline);
+    const out = assemble({ ...base, redirects, tmdb, credits, photos: photoRun.picks });
     // Second language: hashes are of the English episodes just generated. Offline without its cache: skipped.
     translations = await fetchEpisodeTranslations(t, out.docs["episodes.yaml"]!["episodes"] as OutEpisode[], settings.tmdbLanguageSecondary, settings.tmdbLanguage);
     return out;
@@ -163,6 +199,10 @@ async function run(args: CliArgs): Promise<number> {
       .map((e) => ({ file: stillFile(codeOf(e.season, e.episode)), path: e.stillPath as string }));
     const st = await downloadStills(jobs, { dir: STILLS_DIR, offline: args.offline });
     console.log(`episode stills: ${st.downloaded} downloaded, ${st.skipped} already present, ${st.failed} failed (${(st.bytes / 1024).toFixed(0)} KiB)${args.offline ? " (offline: nothing downloaded)" : ""}`);
+  }
+  if (photoRun) {
+    const pr = photoRun as ResolveResult;
+    console.log(`character photos: ${pr.downloaded} downloaded, ${pr.skipped} already present, ${pr.failed} candidate downloads failed (${(pr.bytes / 1024).toFixed(0)} KiB)${args.offline ? " (offline: nothing downloaded)" : ""}`);
   }
   console.log(`wrote ${FILE_NAMES.length} files to data/canon/generated`);
   if (translations) console.log(`wrote episodes.yaml to data/canon/i18n/${translations.lang}`);

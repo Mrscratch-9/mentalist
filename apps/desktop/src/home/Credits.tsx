@@ -1,7 +1,9 @@
 /** About / Credits: attributions required by Fandom (CC BY-SA), TMDB, OpenStreetMap, Protomaps and the fonts. */
 import { translator, type UiLang } from "../i18n/strings";
+import type { PhotoSource } from "./viewModel";
 
-export function Credits({ lang }: { lang: UiLang }) {
+/** `photos`: the source kinds of the character photos currently shown (one line each). */
+export function Credits({ lang, photos }: { lang: UiLang; photos: PhotoSource[] }) {
   const t = translator(lang);
   return (
     <div className="rr-credits">
@@ -22,6 +24,13 @@ export function Credits({ lang }: { lang: UiLang }) {
         <p>{t("credits.tmdbNotice")}</p>
         <p>{t("credits.tmdbData")} <span className="rr-url">https://www.themoviedb.org</span></p>
       </section>
+      {photos.length > 0 && (
+        <section aria-labelledby="cr-photos">
+          <h3 id="cr-photos">{t("credits.photosHead")}</h3>
+          {photos.includes("fandom") && <p>{t("credits.photosFandom")}</p>}
+          {photos.includes("tmdb") && <p>{t("credits.photosTmdb")}</p>}
+        </section>
+      )}
       <section aria-labelledby="cr-map">
         <h3 id="cr-map">{t("credits.mapHead")}</h3>
         <p>{t("credits.mapBody")}</p>

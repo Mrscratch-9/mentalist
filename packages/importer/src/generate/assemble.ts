@@ -10,6 +10,7 @@ import { generateEpisodes } from "./episodes.ts";
 import { buildPhrases, generateFans, triviaText, type FanPage } from "./fans.ts";
 import { generateGuests } from "./guests.ts";
 import { createLinkResolver } from "./links.ts";
+import { generatePhotoClaims, type PhotoCandidate } from "./photos.ts";
 
 export interface AssembleInput {
   episodes: EpisodeRecord[];
@@ -21,6 +22,8 @@ export interface AssembleInput {
   /** TMDB credits per episode code (S#E#): who appears in each episode, main cast included. */
   credits?: Map<string, TmdbCredit[]> | undefined;
   tmdbShowId?: number;
+  /** The photo (downloaded file + attribution) of each character, by normalized page title; see resolvePhotos. */
+  photos?: Map<string, PhotoCandidate> | undefined;
   wikiBase: string;
 }
 
@@ -45,6 +48,10 @@ export interface Report {
   creditUnmatched: number;
   creditAmbiguous: number;
   creditBeforeIntroduction: number;
+  photosFandom: number;
+  photosTmdb: number;
+  /** Photos downloaded but not emitted: no actor claim to reveal them at. */
+  photosHeld: number;
   fans: number;
   fansBySeason: Record<number, number>;
   fanUnresolvedLinkItems: number;
@@ -81,6 +88,8 @@ export function assemble(input: AssembleInput): Assembled {
   });
   const base = createLinkResolver({ episodes: input.episodes, ...(input.redirects ? { redirects: input.redirects } : {}) });
   const chars = generateCharacters(input.characters, base, { ...opts, episodes: input.episodes });
+  const photos = generatePhotoClaims(input.characters, chars.personsByTitle, chars.claims, input.photos ?? new Map());
+  const charClaims = [...chars.claims, ...photos.claims].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
   const resolver = createLinkResolver({
     episodes: input.episodes,
     ...(input.redirects ? { redirects: input.redirects } : {}),
@@ -111,7 +120,7 @@ export function assemble(input: AssembleInput): Assembled {
   return {
     docs: {
       "episodes.yaml": { episodes: eps.episodes, sources: eps.sources },
-      "characters.yaml": { entities: chars.entities, claims: chars.claims },
+      "characters.yaml": { entities: chars.entities, claims: charClaims },
       "guests.yaml": { claims: appearsClaims },
       "fans.yaml": { theories: fans.theories },
     },
@@ -135,6 +144,9 @@ export function assemble(input: AssembleInput): Assembled {
       creditUnmatched: appearances.stats.unmatched,
       creditAmbiguous: appearances.stats.ambiguous,
       creditBeforeIntroduction: appearances.stats.beforeIntroduction,
+      photosFandom: photos.stats.fandom,
+      photosTmdb: photos.stats.tmdb,
+      photosHeld: photos.stats.held,
       fans: fans.stats.items,
       fansBySeason: fans.stats.bySeason,
       fanUnresolvedLinkItems: fans.stats.unresolvedLinkItems,

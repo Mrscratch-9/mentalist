@@ -225,10 +225,10 @@ describe("TmdbClient offline", () => {
 describe("TmdbClient episode credits", () => {
   const creditsBody = {
     cast: [
-      { character: "Patrick Jane", name: "Simon Baker", order: 0 },
+      { character: "Patrick Jane", name: "Simon Baker", order: 0, id: 11, profile_path: "/sb.jpg" },
       { character: "", name: "No Character", order: 1 },
     ],
-    guest_stars: [{ character: "Dr. Guest (uncredited)", name: "Gus Guest" }, { character: "Patrick Jane", name: "Again" }],
+    guest_stars: [{ character: "Dr. Guest (uncredited)", name: "Gus Guest", id: 12, profile_path: null }, { character: "Patrick Jane", name: "Again" }],
     crew: [{ name: "Not Cast", job: "Director" }],
   };
 
@@ -237,9 +237,9 @@ describe("TmdbClient episode credits", () => {
     const c = new TmdbClient({ apiKey: V4, showId: 5920, fetch: f, cacheDir: cacheDir() });
     const credits = await c.getEpisodeCredits(2, 5, "en-US");
     expect(credits).toEqual([
-      { character: "Patrick Jane", actor: "Simon Baker" },
-      { character: "Dr. Guest (uncredited)", actor: "Gus Guest" },
-      { character: "Patrick Jane", actor: "Again" },
+      { character: "Patrick Jane", actor: "Simon Baker", profile: "/sb.jpg", personId: 11 },
+      { character: "Dr. Guest (uncredited)", actor: "Gus Guest", profile: "", personId: 12 },
+      { character: "Patrick Jane", actor: "Again", profile: "", personId: 0 },
     ]);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe("https://api.themoviedb.org/3/tv/5920/season/2/episode/5/credits?language=en-US");
@@ -254,6 +254,19 @@ describe("TmdbClient episode credits", () => {
     expect(again).toHaveLength(3);
     expect(b.calls).toHaveLength(0);
     await expect(new TmdbClient({ apiKey: V4, showId: 5920, cacheDir: cacheDir(), offline: true }).getEpisodeCredits(2, 5, "en-US")).rejects.toThrow("offline: TMDB cache missing");
+  });
+
+  it("a cached list without profile photos (older cache) is fetched again online, but still served offline", async () => {
+    const cd = cacheDir();
+    const file = join(cd, "5920-s2e5-credits-en-US.json");
+    mkdirSync(cd, { recursive: true });
+    writeFileSync(file, JSON.stringify([{ character: "Patrick Jane", actor: "Simon Baker" }]));
+    const off = await new TmdbClient({ apiKey: undefined, showId: 5920, cacheDir: cd, offline: true }).getEpisodeCredits(2, 5, "en-US");
+    expect(off).toEqual([{ character: "Patrick Jane", actor: "Simon Baker" }]);
+    const on = fake(() => json(creditsBody));
+    const fresh = await new TmdbClient({ apiKey: V4, showId: 5920, fetch: on.f, cacheDir: cd }).getEpisodeCredits(2, 5, "en-US");
+    expect(on.calls).toHaveLength(1);
+    expect(fresh[0]).toMatchObject({ profile: "/sb.jpg" });
   });
 
   it("a body without cast/guest_stars arrays is an error and is not cached", async () => {

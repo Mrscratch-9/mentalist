@@ -15,6 +15,10 @@ export interface TmdbEpisode {
 export interface TmdbCredit {
   character: string;
   actor: string;
+  /** TMDB profile image path of the actor ("/abc.jpg"); "" when TMDB has none. Absent in caches older than the photos. */
+  profile?: string;
+  /** TMDB person id; 0 when unknown. */
+  personId?: number;
 }
 
 export interface TmdbClientOptions {
@@ -67,8 +71,15 @@ const isCreditList = (v: unknown): v is TmdbCredit[] =>
   });
 
 const creditsOf = (list: unknown): TmdbCredit[] =>
-  (Array.isArray(list) ? (list as Array<{ character?: unknown; name?: unknown }>) : []).flatMap((c) =>
-    typeof c?.character === "string" && c.character.trim() !== "" ? [{ character: c.character, actor: typeof c.name === "string" ? c.name : "" }] : [],
+  (Array.isArray(list) ? (list as Array<{ character?: unknown; name?: unknown; id?: unknown; profile_path?: unknown }>) : []).flatMap((c) =>
+    typeof c?.character === "string" && c.character.trim() !== ""
+      ? [{
+          character: c.character,
+          actor: typeof c.name === "string" ? c.name : "",
+          profile: typeof c.profile_path === "string" && c.profile_path.startsWith("/") ? c.profile_path : "",
+          personId: typeof c.id === "number" && Number.isInteger(c.id) && c.id > 0 ? c.id : 0,
+        }]
+      : [],
   );
 
 export class TmdbClient {
@@ -147,7 +158,8 @@ export class TmdbClient {
     );
     try {
       const cached: unknown = JSON.parse(readFileSync(cacheFile, "utf8"));
-      if (isCreditList(cached)) return cached;
+      // A list written before the photos existed has no profile paths: online it is fetched again, offline it is still served.
+      if (isCreditList(cached) && (this.offline || cached.every((c) => c.profile !== undefined))) return cached;
     } catch {
       // cache miss or unreadable cache
     }

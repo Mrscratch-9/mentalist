@@ -47,27 +47,49 @@ function validExisting(file: string): boolean {
   }
 }
 
+
+export interface ImageJob {
+  /** Target file name inside `dir` (must match `filePattern`). */
+  file: string;
+  /** Absolute https URL to download. */
+  url: string;
+}
+
+export interface ImagesOptions extends StillsOptions {
+  /** The only file names written: they are later served by name, so they must be plain. */
+  filePattern: RegExp;
+}
+
+export interface ImagesResult extends StillsResult {
+  /** File names that are on disk as valid JPEGs after the run (downloaded or already there). */
+  present: Set<string>;
+}
+
 /**
- * Downloads TMDB w300 stills into `dir` (resumable: existing valid JPEGs are skipped; every file is written to a
- * temp name and renamed). Failures are counted, never thrown: a missing still only means no thumbnail.
+ * Downloads images into `dir` (resumable: existing valid JPEGs are skipped, also offline; every file is written to a
+ * temp name and renamed). Failures are counted, never thrown: a missing image only means no picture.
  */
-export async function downloadStills(jobs: StillJob[], o: StillsOptions): Promise<StillsResult> {
-  const res: StillsResult = { downloaded: 0, skipped: 0, failed: 0, bytes: 0 };
-  if (o.offline) return res;
+export async function downloadImages(jobs: ImageJob[], o: ImagesOptions): Promise<ImagesResult> {
+  const res: ImagesResult = { downloaded: 0, skipped: 0, failed: 0, bytes: 0, present: new Set() };
   const fetchFn = o.fetch ?? globalThis.fetch;
   let next = 0;
-  const one = async (job: StillJob): Promise<void> => {
-    if (!FILE_RE.test(job.file) || !job.path.startsWith("/") || job.path.includes("..")) {
+  const one = async (job: ImageJob): Promise<void> => {
+    if (!o.filePattern.test(job.file) || !job.url.startsWith("https://")) {
       res.failed++;
       return;
     }
     const target = join(o.dir, job.file);
     if (validExisting(target)) {
       res.skipped++;
+      res.present.add(job.file);
+      return;
+    }
+    if (o.offline) {
+      res.failed++;
       return;
     }
     try {
-      const r = await fetchFn(stillUrl(job.path), { signal: AbortSignal.timeout(o.timeoutMs ?? 20_000) });
+      const r = await fetchFn(job.url, { signal: AbortSignal.timeout(o.timeoutMs ?? 20_000) });
       if (!r.ok) throw new Error("http");
       const body = new Uint8Array(await r.arrayBuffer());
       if (!isJpeg(body)) throw new Error("not a jpeg");
@@ -81,6 +103,7 @@ export async function downloadStills(jobs: StillJob[], o: StillsOptions): Promis
       }
       res.downloaded++;
       res.bytes += body.length;
+      res.present.add(job.file);
     } catch {
       res.failed++;
     }
@@ -90,4 +113,18 @@ export async function downloadStills(jobs: StillJob[], o: StillsOptions): Promis
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker));
   return res;
+}
+
+/**
+ * Downloads TMDB w300 stills into `dir`. Failures are counted, never thrown: a missing still only means no thumbnail.
+ * Offline never touches the network and reports nothing.
+ */
+export async function downloadStills(jobs: StillJob[], o: StillsOptions): Promise<StillsResult> {
+  if (o.offline) return { downloaded: 0, skipped: 0, failed: 0, bytes: 0 };
+  const valid = jobs.filter((j) => j.path.startsWith("/") && !j.path.includes(".."));
+  const { present: _present, ...res } = await downloadImages(
+    valid.map((j) => ({ file: j.file, url: stillUrl(j.path) })),
+    { ...o, filePattern: FILE_RE },
+  );
+  return { ...res, failed: res.failed + (jobs.length - valid.length) };
 }

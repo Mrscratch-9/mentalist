@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadDir, validate } from "@mentalist/pipeline";
 import { assemble, collectLinkTargets } from "../../src/generate/assemble.ts";
+import { compareCodes } from "../../src/generate/common.ts";
 import { FILE_NAMES, HEADER, renderYaml } from "../../src/generate/write.ts";
 import { BASE, ch, ep, page } from "./helpers.ts";
 
@@ -83,5 +84,73 @@ describe("assemble with TMDB credits", () => {
     const { docs, errors } = loadDir(dir);
     expect(errors).toEqual([]);
     expect(validate(docs)).toEqual([]);
+  });
+});
+
+describe("assemble photos", () => {
+  const withActor = [
+    ch("Pat Person", { actor: "Act", categories: ["Recurring characters"] }),
+    ch("Red John", { actor: "Secret Actor", first: "Three", categories: ["Main characters"] }),
+  ];
+  const pick = (source: "fandom" | "tmdb", file: string, attribution: string, revealAt?: string) => ({ source, file, url: "https://x.test/i", attribution, ...(revealAt ? { revealAt } : {}) });
+  const photos = new Map([
+    ["pat person", pick("fandom", "p-pat-person-f.jpg", BASE + "File:Pat.jpg")],
+    ["red john", pick("tmdb", "p-red-john-t.jpg", "https://www.themoviedb.org/person/9")],
+  ]);
+  const eps = [...episodes.slice(0, 3), ep(7, 13, "Finale", 14, { guests: [{ role: "Red John", actor: "Secret Actor", characterPage: "Red John" }] })];
+  const inp = { ...input, characters: withActor, episodes: eps };
+  const a = assemble({ ...inp, photos });
+  const claimsOf = (r: typeof a) => r.docs["characters.yaml"]!["claims"] as Array<Record<string, string>>;
+  const photoClaims = claimsOf(a).filter((c) => c.predicate === "photo");
+
+  it("emits one photo claim per picked character: value = file, note = attribution, revealed at the introduction (Fandom)", () => {
+    const c = photoClaims.find((x) => x.subject === "p-pat-person")!;
+    expect(c).toMatchObject({ key: "c-p-pat-person-photo", value: "p-pat-person-f.jpg", note: BASE + "File:Pat.jpg", revealed: "S1E1", source: "src-wiki-s1e1" });
+    expect(c.value).toBe(c.subject + "-f.jpg");
+  });
+
+  it("a TMDB photo is revealed at the episode whose credit it came from, never before the introduction", () => {
+    const t = assemble({ ...inp, characters: [...withActor, ch("Late One", { first: "Three" })], photos: new Map([
+      ["pat person", pick("tmdb", "p-pat-person-t.jpg", "https://www.themoviedb.org/person/1", "S1E2")],
+      ["late one", pick("tmdb", "p-late-one-t.jpg", "https://www.themoviedb.org/person/2", "S1E1")],
+    ]) });
+    const at = (s: string) => claimsOf(t).find((x) => x.subject === s && x.predicate === "photo")?.revealed;
+    expect(at("p-pat-person")).toBe("S1E2");
+    expect(at("p-late-one")).toBe("S1E3");
+  });
+
+  it("a mystery identity's TMDB photo is revealed with the actor claim, never earlier", () => {
+    const actor = claimsOf(a).find((x) => x.subject === "p-red-john" && x.predicate === "actor");
+    const photo = photoClaims.find((x) => x.subject === "p-red-john");
+    expect(actor).toBeDefined();
+    expect(photo?.revealed).toBe(actor?.revealed);
+    expect(compareCodes(photo?.revealed ?? "", "S1E3")).toBeGreaterThan(0);
+  });
+
+  it("a mystery identity's photo with no actor claim to reveal it is held back, not emitted", () => {
+    const h = assemble({ ...input, characters: withActor, photos });
+    expect(claimsOf(h).some((c) => c.subject === "p-red-john" && c.predicate === "photo")).toBe(false);
+    expect(h.report.photosHeld).toBe(1);
+  });
+
+  it("a mystery identity's Fandom photo is also held back until its actor claim", () => {
+    const m = assemble({ ...inp, photos: new Map([["red john", pick("fandom", "p-red-john-f.jpg", BASE + "File:RJ.jpg")]]) });
+    const actor = claimsOf(m).find((x) => x.subject === "p-red-john" && x.predicate === "actor");
+    const photo = claimsOf(m).find((x) => x.subject === "p-red-john" && x.predicate === "photo");
+    expect(actor).toBeDefined();
+    expect(photo?.revealed).toBe(actor?.revealed);
+    expect(compareCodes(photo?.revealed ?? "", "S1E3")).toBeGreaterThan(0);
+  });
+
+  it("no photo claim for a character with no pick, and the generated set with photos validates", () => {
+    const none = assemble({ ...inp, photos: new Map() });
+    expect(claimsOf(none).some((c) => c.predicate === "photo")).toBe(false);
+    for (const [name, doc] of Object.entries(a.docs)) writeFileSync(join(dir, name), renderYaml(doc));
+    expect(validate(loadDir(dir).docs)).toEqual([]);
+  });
+
+  it("counts photos by source in the report; a pick that cannot be revealed is counted as held", () => {
+    expect(a.report.photosFandom).toBe(1);
+    expect(a.report.photosFandom + a.report.photosTmdb + a.report.photosHeld).toBe(2);
   });
 });

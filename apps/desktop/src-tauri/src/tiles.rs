@@ -246,16 +246,18 @@ pub fn tile_file(root: &Path, t: &TilePath) -> PathBuf {
 }
 
 /// Bundled image sets served as `/images/<set>/<file>.jpg` from `<tiles dir>/images/<set>/` (`public/images/<set>` in the
-/// repo; gitignored, filled by the importer). Character photos (T4) add their set here.
+/// repo; gitignored, filled by the importer): episode `stills` and the `characters` photos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageSet {
     Stills,
+    Characters,
 }
 
 impl ImageSet {
     fn dir(self) -> &'static str {
         match self {
             ImageSet::Stills => "stills",
+            ImageSet::Characters => "characters",
         }
     }
 }
@@ -269,12 +271,13 @@ pub struct ImagePath {
 /// Longest accepted file name, extension included.
 const MAX_IMAGE_NAME: usize = 64;
 
-/// Parses `/images/stills/<name>.jpg` where `<name>` is ASCII letters, digits, `_` or `-`. Anything else (other set or
+/// Parses `/images/<stills|characters>/<name>.jpg` where `<name>` is ASCII letters, digits, `_` or `-`. Anything else (other set or
 /// extension, separators, dots, drive prefixes, encoded forms, extra segments, an empty or long name) is `None`.
 pub fn parse_image_path(path: &str) -> Option<ImagePath> {
     let mut parts = path.strip_prefix("/images/")?.split('/');
     let set = match parts.next()? {
         "stills" => ImageSet::Stills,
+        "characters" => ImageSet::Characters,
         _ => return None,
     };
     let file = parts.next()?;
@@ -503,6 +506,44 @@ mod tests {
         assert_eq!(r.headers()["content-range"], format!("bytes 0-{}/{}", MAX_CHUNK - 1, MAX_CHUNK + 10));
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn character_photos_are_a_known_image_set_with_the_same_name_guard() {
+        let ok = |set, file: &str| Some(ImagePath { set, file: file.to_string() });
+        assert_eq!(parse_image_path("/images/characters/p-patrick-jane-t.jpg"), ok(ImageSet::Characters, "p-patrick-jane-t.jpg"));
+        assert_eq!(parse_image_path("/images/characters/p-teresa-lisbon-f.jpg"), ok(ImageSet::Characters, "p-teresa-lisbon-f.jpg"));
+        for bad in [
+            "/images/characters/p-x-t.png",
+            "/images/characters/../p-x-t.jpg",
+            "/images/characters/a/p-x-t.jpg",
+            "/images/characters/p x.jpg",
+            "/images/characters/%2e%2e%2fp-x-t.jpg",
+            "/images/characters/p-x-t.jpg/",
+            "/images/Characters/p-x-t.jpg",
+            "/images/character/p-x-t.jpg",
+            "/images/characters/.jpg",
+            "/images/characters",
+        ] {
+            assert_eq!(parse_image_path(bad), None, "{bad}");
+        }
+        assert_eq!(parse_image_path(&format!("/images/characters/{}.jpg", "a".repeat(65))), None);
+    }
+
+    #[test]
+    fn serves_character_photos_from_their_own_set_directory() {
+        let root = scratch("photos");
+        let bundled = root.join("bundled");
+        std::fs::create_dir_all(bundled.join("images/characters")).unwrap();
+        std::fs::create_dir_all(bundled.join("images/stills")).unwrap();
+        std::fs::write(bundled.join("images/characters/p-x-t.jpg"), b"PHOTO").unwrap();
+        std::fs::write(bundled.join("images/stills/p-x-t.jpg"), b"STILL").unwrap();
+        let r = respond_any(&bundled, None, &req("GET", None, "/images/characters/p-x-t.jpg"));
+        assert_eq!(r.status(), 200);
+        assert_eq!(r.headers()["content-type"], "image/jpeg");
+        assert_eq!(r.body().as_slice(), b"PHOTO");
+        assert_eq!(respond_any(&bundled, None, &req("GET", None, "/images/characters/p-y-t.jpg")).status(), 404);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn image_paths_reject_more_hostile_forms() {
         for bad in ["/images/stills/S1E1.jpg\0", "/images/stills/%2e%2e%2fS1E1.jpg", "/images/stills//S1E1.jpg",
