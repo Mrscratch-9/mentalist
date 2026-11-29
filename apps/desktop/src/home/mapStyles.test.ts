@@ -61,6 +61,9 @@ describe("buildStyle", () => {
       expect(s.sources[id]).toMatchObject({ type: "raster-dem", tiles: [TERRAIN], encoding: "terrarium", maxzoom: TERRAIN_MAX_ZOOM });
     }
     expect(s.layers.find((l) => l.type === "hillshade")).toMatchObject({ source: "terrain-hillshade" });
+    // The 3D mesh reads the 256 px tiles one zoom lower (512): ~4x fewer terrain tiles under a tilted camera.
+    expect(s.sources["terrain"]).toMatchObject({ tileSize: 512 });
+    expect(s.sources["terrain-hillshade"]).toMatchObject({ tileSize: 256 });
     expect(types(s)).toContain("fill-extrusion");
   });
 

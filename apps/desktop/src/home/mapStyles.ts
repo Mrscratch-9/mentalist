@@ -133,8 +133,11 @@ export function buildStyle(o: StyleOptions): StyleSpecification {
 
   const withTerrain = o.mapStyle !== "night" && o.mapStyle !== "board" && o.terrainUrl !== null;
   const withHillshade = o.mapStyle !== "night" && !satellite && o.terrainUrl !== null;
-  const dem = (url: string) => ({
-    type: "raster-dem" as const, tiles: [url], tileSize: 256, maxzoom: TERRAIN_MAX_ZOOM, encoding: "terrarium" as const, attribution: TERRAIN_ATTRIBUTION,
+  // The Terrarium tiles are 256 px. Declaring the terrain DEM as 512 makes the 3D mesh read them one zoom lower:
+  // ~4x fewer DEM tiles and terrain tiles under a tilted camera (each render-to-texture target is 4x larger, so the
+  // saving is the DEM tiles and per-tile overhead). Measured with apps/desktop/scripts/smoke-installed.ps1 -MapStyle.
+  const dem = (url: string, tileSize: 256 | 512) => ({
+    type: "raster-dem" as const, tiles: [url], tileSize, maxzoom: TERRAIN_MAX_ZOOM, encoding: "terrarium" as const, attribution: TERRAIN_ATTRIBUTION,
   });
 
   const sources: StyleSpecification["sources"] = Object.fromEntries(
@@ -142,8 +145,8 @@ export function buildStyle(o: StyleOptions): StyleSpecification {
   );
   if (o.terrainUrl !== null && (withTerrain || withHillshade)) {
     // Two sources over the same tiles: the DEM that raises the terrain is never shared with the hillshade layer.
-    if (withTerrain && o.mapMode === "3d") sources["terrain"] = dem(o.terrainUrl);
-    if (withHillshade) sources["terrain-hillshade"] = dem(o.terrainUrl);
+    if (withTerrain && o.mapMode === "3d") sources["terrain"] = dem(o.terrainUrl, 512);
+    if (withHillshade) sources["terrain-hillshade"] = dem(o.terrainUrl, 256);
   }
 
   if (satellite && o.satelliteUrl !== null) {
