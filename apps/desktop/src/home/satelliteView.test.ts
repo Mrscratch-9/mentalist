@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFFLINE_ERROR, TILE_BYTES_ESTIMATE, satelliteView, type SatelliteStatus } from "./satelliteView";
+import { OFFLINE_ERROR, TILE_BYTES_ESTIMATE, satelliteBridge, satelliteView, type SatelliteBridgeState, type SatelliteStatus } from "./satelliteView";
 
 const st = (over: Partial<SatelliteStatus> = {}): SatelliteStatus => ({
   total: 5896, present: 0, bytes_on_disk: 0, running: false, last_error: null, no_imagery: 0, failed: 0, ...over,
@@ -49,5 +49,19 @@ describe("satelliteView", () => {
 
   it("an empty list (total 0) does not divide by zero", () => {
     expect(satelliteView(st({ total: 0 }))).toMatchObject({ percent: 0, estimateMb: 0, phase: "idle" });
+  });
+});
+
+describe("satelliteBridge", () => {
+  const idle: SatelliteBridgeState = { status: null, failed: false };
+  it("a failed command or status read marks the bridge failed and keeps the last status", () => {
+    const s = satelliteBridge({ status: st({ present: 3 }), failed: false }, { type: "failed" });
+    expect(s).toEqual({ status: st({ present: 3 }), failed: true });
+  });
+  it("failed -> recovered: a progress event after a failure clears the failure and shows the new status", () => {
+    const failed = satelliteBridge(idle, { type: "failed" });
+    expect(failed.failed).toBe(true);
+    const back = satelliteBridge(failed, { type: "status", status: st({ present: 9, running: true }) });
+    expect(back).toEqual({ status: st({ present: 9, running: true }), failed: false });
   });
 });

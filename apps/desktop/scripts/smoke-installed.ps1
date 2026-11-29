@@ -5,7 +5,8 @@
 # -MapStyle / -MapMode start the measured run with that map look instead of the saved settings. A short first launch
 # (WebView2 remote-debugging port on localhost via WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, only for that launch) writes
 # `mentalist.settings.v1` in localStorage and is closed, so the measured launch loads the map once with the right look and
-# carries no state of another look; a last short launch restores the previous value.
+# carries no state of another look; a last short launch restores the previous value. Each short launch waits (up to 45 s)
+# for the page to load; a failed restore makes the run exit 1 and names the value left behind.
 param(
   [Parameter(Mandatory)][string]$Installer,
   [Parameter(Mandatory)][string]$InstallDir,
@@ -52,8 +53,22 @@ function Invoke-Page([int]$port, [string]$expr) {
       $r = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), [Threading.CancellationToken]::None).Result
       [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $r.Count))
     } until ($r.EndOfMessage)
-    return ($sb.ToString() | ConvertFrom-Json).result.result.value
+    $answer = $sb.ToString() | ConvertFrom-Json
+    # An exception in the page is a failure, never an empty value (an empty previous value would delete the settings).
+    if ($answer.result.exceptionDetails) { throw "page expression failed: $($answer.result.exceptionDetails.exception.description)" }
+    return $answer.result.result.value
   } finally { $ws.Dispose() }
+}
+# Waits (bounded) until the debugging port lists the app page and its document has finished loading.
+function Wait-Page([int]$port, [int]$timeoutSeconds = 45) {
+  $end = (Get-Date).AddSeconds($timeoutSeconds)
+  while ((Get-Date) -lt $end) {
+    # The first page target can be a blank or error document without storage access: wait for the app document.
+    $ready = "(function(){try{return document.readyState==='complete'&&typeof localStorage.getItem==='function'}catch(e){return false}})()"
+    try { if ((Invoke-Page $port $ready) -eq $true) { return } } catch { }
+    Start-Sleep -Milliseconds 500
+  }
+  throw "the app page was not ready on port $port after $timeoutSeconds s"
 }
 $override = ($MapStyle -ne "" -or $MapMode -ne "")
 $port = 9333
@@ -63,7 +78,7 @@ function Invoke-Launch([string]$expr) {
   $p = Start-Process -FilePath $exe -PassThru
   Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
   try {
-    Start-Sleep -Seconds 8
+    Wait-Page $port
     $v = Invoke-Page $port $expr
     # localStorage commits to disk after a short delay; wait for it before the force-kill
     Start-Sleep -Seconds 6
@@ -75,6 +90,7 @@ function Invoke-Launch([string]$expr) {
 }
 $previous = $null
 $patched = $false
+$restoreError = $null
 $app = $null
 # Inside try so a failed patch launch still uninstalls; the settings are restored only after a successful patch.
 try {
@@ -106,7 +122,7 @@ try {
   Start-Sleep -Seconds 2
   if ($patched) {
     $restore = if (-not $previous) { "localStorage.removeItem('mentalist.settings.v1')" } else { "localStorage.setItem('mentalist.settings.v1', " + ($previous | ConvertTo-Json) + ")" }
-    try { [void](Invoke-Launch "$restore; 1") } catch { "could not restore settings: $_" }
+    try { [void](Invoke-Launch "$restore; 1") } catch { $restoreError = "$_" }
   }
   Start-Sleep -Seconds 2
   $un = Join-Path $InstallDir "uninstall.exe"
@@ -115,4 +131,10 @@ try {
   "install dir removed: $(-not (Test-Path $InstallDir))"
   "start-menu shortcut removed: $(-not (Test-Path $lnk))"
   "Apps entry removed: $(-not (Test-Path $reg))"
+}
+# The app's settings live in the per-user WebView2 profile (shared with a real install): a failed restore fails the run.
+if ($restoreError) {
+  $left = if ($previous) { $previous } else { "(none saved before)" }
+  [Console]::Error.WriteLine("FAILED to restore mentalist.settings.v1: $restoreError. It is left at the override $patchJson; previous value: $left")
+  exit 1
 }

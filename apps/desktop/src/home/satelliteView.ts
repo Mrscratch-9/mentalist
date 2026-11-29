@@ -63,3 +63,16 @@ export function satelliteView(s: SatelliteStatus): SatelliteView {
     errorDetail: phase === "error" ? s.last_error : null,
   };
 }
+
+/** What the bridge to the downloader holds: the last status and whether the last command or read failed. */
+export interface SatelliteBridgeState {
+  status: SatelliteStatus | null;
+  failed: boolean;
+}
+
+/** A status (read, start answer or progress event) clears an earlier failure; a failure keeps the last status. */
+export type SatelliteBridgeEvent = { type: "status"; status: SatelliteStatus } | { type: "failed" };
+
+export function satelliteBridge(s: SatelliteBridgeState, e: SatelliteBridgeEvent): SatelliteBridgeState {
+  return e.type === "status" ? { status: e.status, failed: false } : { ...s, failed: true };
+}

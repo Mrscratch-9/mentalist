@@ -243,8 +243,22 @@ fn is_settled(root: &Path, t: Tile) -> bool {
 enum Fetch {
     Done(Vec<u8>),
     NoImagery,
-    Failed(String),
+    /// `network` is set where the transport failed (no answer at all); it alone drives the offline breaker.
+    Failed { msg: String, network: bool },
     Cancelled,
+}
+
+/// A failed attempt: the message shown, whether another attempt may help, and whether the network itself failed.
+struct Failure {
+    msg: String,
+    retryable: bool,
+    network: bool,
+}
+
+impl Failure {
+    fn network(e: impl std::fmt::Display) -> Self {
+        Failure { msg: format!("network: {e}"), retryable: true, network: true }
+    }
 }
 
 /// Sleeps `d`, waking early on cancel.
@@ -255,24 +269,24 @@ fn sleep_unless_cancelled(inner: &Inner, d: Duration) {
     }
 }
 
-/// `Ok(Ok(bytes))` = tile, `Ok(Err(()))` = 404, `Err((message, retryable))` = failure.
-fn fetch_once(client: &reqwest::blocking::Client, t: Tile) -> Result<Result<Vec<u8>, ()>, (String, bool)> {
-    let resp = client.get(tile_url(t)).send().map_err(|e| (format!("network: {}", e.without_url()), true))?;
+/// `Ok(Ok(bytes))` = tile, `Ok(Err(()))` = 404, `Err(failure)` = failure.
+fn fetch_once(client: &reqwest::blocking::Client, t: Tile) -> Result<Result<Vec<u8>, ()>, Failure> {
+    let resp = client.get(tile_url(t)).send().map_err(|e| Failure::network(e.without_url()))?;
     let status = resp.status();
     if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(Err(()));
     }
     if !status.is_success() {
-        return Err((format!("http {}", status.as_u16()), status.is_server_error()));
+        return Err(Failure { msg: format!("http {}", status.as_u16()), retryable: status.is_server_error(), network: false });
     }
     let mut body = Vec::new();
-    resp.take(MAX_TILE_BYTES as u64 + 1).read_to_end(&mut body).map_err(|e| (format!("network: {e}"), true))?;
+    resp.take(MAX_TILE_BYTES as u64 + 1).read_to_end(&mut body).map_err(Failure::network)?;
     if is_png(&body) {
         // The service answers 200 with a PNG (a blank "no data" tile or an alpha edge tile) where it has no JPEG imagery.
         return Ok(Err(()));
     }
     if !is_valid_jpeg(&body) {
-        return Err(("not a valid jpeg".into(), true));
+        return Err(Failure { msg: "not a valid jpeg".into(), retryable: true, network: false });
     }
     Ok(Ok(body))
 }
@@ -286,9 +300,9 @@ fn fetch(inner: &Inner, client: &reqwest::blocking::Client, t: Tile) -> Fetch {
         match fetch_once(client, t) {
             Ok(Ok(body)) => return Fetch::Done(body),
             Ok(Err(())) => return Fetch::NoImagery,
-            Err((msg, retryable)) => {
-                if !retryable || attempt >= RETRIES {
-                    return Fetch::Failed(msg);
+            Err(f) => {
+                if !f.retryable || attempt >= RETRIES {
+                    return Fetch::Failed { msg: f.msg, network: f.network };
                 }
                 sleep_unless_cancelled(inner, Duration::from_millis(500 << attempt));
                 attempt += 1;
@@ -335,10 +349,9 @@ fn run_job(inner: &Inner, root: &Path, list: &[Tile], fetch_tile: &(dyn Fn(Tile)
             }
         }
     };
-    let fail = |msg: String| {
+    let fail = |msg: String, network: bool| {
         inner.failed.fetch_add(1, SeqCst);
         // Only network failures mean "offline"; an HTTP answer or a disk error proves the network is up.
-        let network = msg.starts_with("network:");
         inner.set_error(msg);
         if !network {
             inner.failed_in_a_row.store(0, SeqCst);
@@ -367,15 +380,15 @@ fn run_job(inner: &Inner, root: &Path, list: &[Tile], fetch_tile: &(dyn Fn(Tile)
                             inner.present.fetch_add(1, SeqCst);
                             inner.bytes.fetch_add(body.len() as u64, SeqCst);
                         }
-                        Err(e) => fail(format!("write: {e}")),
+                        Err(e) => fail(format!("write: {e}"), false),
                     },
                     Fetch::NoImagery => match write_atomic(&marker_path(root, t), &[]) {
                         Ok(()) => {
                             inner.no_imagery.fetch_add(1, SeqCst);
                         }
-                        Err(e) => fail(format!("write: {e}")),
+                        Err(e) => fail(format!("write: {e}"), false),
                     },
-                    Fetch::Failed(msg) => fail(msg),
+                    Fetch::Failed { msg, network } => fail(msg, network),
                     Fetch::Cancelled => return,
                 }
                 tick();
@@ -584,7 +597,8 @@ mod tests {
         let calls = AtomicUsize::new(0);
         let fake = |_t: Tile| {
             calls.fetch_add(1, SeqCst);
-            Fetch::Failed("network: unreachable".into())
+            // No "network:" prefix: the breaker follows the flag set where the transport failed, never the text.
+            Fetch::Failed { msg: "connection refused".into(), network: true }
         };
         let inner = Inner::default();
         run_job(&inner, &root, &list, &fake, &|_| {});
@@ -598,7 +612,7 @@ mod tests {
     fn service_errors_are_not_reported_as_offline() {
         let root = scratch("http");
         let list = row(40);
-        let fake = |_t: Tile| Fetch::Failed("http 503".into());
+        let fake = |_t: Tile| Fetch::Failed { msg: "http 503".into(), network: false };
         let inner = Inner::default();
         run_job(&inner, &root, &list, &fake, &|_| {});
         let st = inner.status(40);
@@ -611,7 +625,7 @@ mod tests {
     fn a_success_resets_the_offline_count() {
         let root = scratch("flaky");
         let list = row(60);
-        let fake = |t: Tile| if t.x % 4 == 0 { Fetch::Done(vec![0xFF, 0xD8, 1, 2]) } else { Fetch::Failed("http 500".into()) };
+        let fake = |t: Tile| if t.x % 4 == 0 { Fetch::Done(vec![0xFF, 0xD8, 1, 2]) } else { Fetch::Failed { msg: "http 500".into(), network: false } };
         let inner = Inner::default();
         run_job(&inner, &root, &list, &fake, &|_| {});
         let st = inner.status(60);
