@@ -6,7 +6,7 @@ import {
   type Claim, type Dataset, type Entity, type EntityKind, type SqlDriver, type SqlValue,
 } from "@mentalist/core";
 import { createProgressStore, memoryStorage, PROGRESS_KEY } from "../state/progress";
-import { caseEpisode, characterSubtitle, buildFansModel, buildHomeModel, currentBase, DEFAULT_LANG, resolveHome } from "./viewModel";
+import { caseEpisode, characterSubtitle, buildCastRows, buildFansModel, buildHomeModel, currentBase, DEFAULT_LANG, resolveHome } from "./viewModel";
 
 function nodeDriver(): SqlDriver {
   const raw = new DatabaseSync(":memory:");
@@ -100,7 +100,7 @@ describe("buildHomeModel: synthetic dataset", () => {
   it("p=1: only the first character", () => {
     const { engine } = setup();
     const m = buildHomeModel(engine, progress(1));
-    expect(m.characters).toEqual([{ id: "p_a", name: "Person CANARY_EP_1", role: "Consultant CANARY_EP_1", actor: null, initials: "PC" }]);
+    expect(m.characters).toEqual([{ id: "p_a", name: "Person CANARY_EP_1", role: "Consultant CANARY_EP_1", actor: null, initials: "PC", episodes: null }]);
     expect(m.cases).toEqual([]);
     expect(m.pins).toEqual([]);
   });
@@ -393,7 +393,7 @@ describe("currentBase: camera follows the current team_base claim", () => {
 });
 
 describe("buildHomeModel: character subtitle data", () => {
-  it("exposes the actor next to the current curated role; a person without a role keeps only the actor", () => {
+  it("exposes the actor next to the current curated role (the strip shows only the role)", () => {
     const m = buildHomeModel(setup().engine, progress(3));
     expect(m.characters.map((c) => [c.id, c.role, c.actor])).toEqual([
       ["p_a", "Consultant CANARY_EP_1", null],
@@ -407,10 +407,46 @@ describe("buildHomeModel: character subtitle data", () => {
 });
 
 describe("characterSubtitle", () => {
-  it("prefers the current role, falls back to 'Actor: …', else null", () => {
+  it("is the current role only; never the actor, even without a role", () => {
     expect(characterSubtitle({ role: "R", actor: "A" })).toBe("R");
-    expect(characterSubtitle({ role: null, actor: "A" }, "en")).toBe("Actor: A");
+    expect(characterSubtitle({ role: null, actor: "A" })).toBeNull();
+    expect(characterSubtitle({ role: null, actor: "A" }, "en")).toBeNull();
     expect(characterSubtitle({ role: null, actor: null })).toBeNull();
+  });
+});
+
+describe("cast section: character, actor, watched-episode count", () => {
+  const withAppearances = (): Dataset => {
+    const d = synthetic();
+    d.claims.push(
+      clm("ap_a1", "p_a", "appears_in", 1, { value: "S1E1" }),
+      clm("ap_a2", "p_a", "appears_in", 2, { value: "S1E2" }),
+      clm("ap_a4", "p_a", "appears_in", 4, { value: "S1E4" }),
+      clm("ap_b3", "p_b", "appears_in", 3, { value: "S1E3" }),
+    );
+    return d;
+  };
+  it("counts only watched episodes: appearances before the progress, not the later one", () => {
+    const m = buildHomeModel(setup(withAppearances()).engine, progress(3));
+    expect(m.characters.map((c) => [c.id, c.episodes])).toEqual([["p_a", 2], ["p_b", 1]]);
+    expect(JSON.stringify(m)).not.toContain("S1E4");
+  });
+  it("a character with no appearance on file has no count (not 0)", () => {
+    const m = buildHomeModel(setup().engine, progress(3));
+    expect(m.characters.map((c) => c.episodes)).toEqual([null, null]);
+  });
+  it("hides the actor while its credit is gated", () => {
+    const m = buildHomeModel(setup(withAppearances()).engine, progress(2));
+    expect(m.characters.map((c) => c.id)).toEqual(["p_a"]);
+    expect(JSON.stringify(buildCastRows(m.characters))).not.toContain("Actor CANARY_EP_3");
+    const later = buildCastRows(buildHomeModel(setup(withAppearances()).engine, progress(3)).characters);
+    expect(later.find((r) => r.id === "p_b")?.actor).toBe("Actor CANARY_EP_3");
+  });
+  it("sorts by episode count descending (unknown last), then by name", () => {
+    const row = (id: string, name: string, episodes: number | null) =>
+      ({ id, name, role: null, actor: null, initials: "", episodes });
+    const rows = buildCastRows([row("1", "Zed", 2), row("2", "Amy", 2), row("3", "Bo", null), row("4", "Cy", 5), row("5", "Al", null)]);
+    expect(rows.map((r) => r.name)).toEqual(["Cy", "Amy", "Zed", "Al", "Bo"]);
   });
 });
 

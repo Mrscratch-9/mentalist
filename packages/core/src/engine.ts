@@ -23,7 +23,7 @@ import type { SqlDriver, SqlValue } from "./driver.ts";
 import { InvalidInputError, NotFoundError } from "./errors.ts";
 import { assertProgress, progress, type Progress } from "./progress.ts";
 import {
-  COORDINATES, ENTITY_KINDS, ROLE_IN_CASE,
+  COORDINATES, ENTITY_KINDS, ROLE_IN_CASE, entityId,
   BASE_LANG, NON_TEXT_PREDICATES, type CaseRole, type ClaimId, type ClaimStatus, type EntityId, type EntityKind, type TheoryId,
 } from "./types.ts";
 
@@ -267,6 +267,21 @@ export class KnowledgeEngine {
       [filter.subject ?? null, filter.predicate ?? null],
     );
     return rows.map((r) => toClaim(r, this.language));
+  }
+
+  /**
+   * Per visible person, the number of distinct watched episodes (ep_index <= progress) they appear in, from visible
+   * `appears_in` claims. A person with no appearance on file is absent from the map (unknown, not zero).
+   */
+  appearanceCounts(p: Progress): Map<EntityId, number> {
+    const rows = this.all<{ subject: string; n: number }>(
+      p,
+      `SELECT c.subject AS subject, COUNT(DISTINCT ep.ep_index) AS n FROM claim c
+       JOIN episode ep ON c.value = 'S' || ep.season || 'E' || ep.number AND ep.ep_index <= ?1
+       WHERE c.predicate = 'appears_in' AND ${CLAIM_VISIBLE("c")}
+       GROUP BY c.subject`,
+    );
+    return new Map(rows.map((r) => [entityId(r.subject), r.n]));
   }
 
   /** One visible claim. NotFoundError if hidden or nonexistent. */

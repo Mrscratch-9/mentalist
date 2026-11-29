@@ -12,10 +12,10 @@ import { moveIndex, pickerModel } from "./navigation";
 import { RedMap } from "./RedMap";
 import { useSatellite } from "./satellite";
 import { satelliteView } from "./satelliteView";
-import { characterSubtitle, resolveHome } from "./viewModel";
+import { buildCastRows, characterSubtitle, resolveHome } from "./viewModel";
 import "./redroom.css";
 
-type View = "board" | "episodes" | "fans" | "credits" | "settings";
+type View = "board" | "episodes" | "cast" | "fans" | "credits" | "settings";
 
 /** Episode thumbnail: renders nothing when the episode has no still or the file is missing (no broken-image icon). */
 function EpisodeThumb({ file, alt, className }: { file: string; alt: string; className: string }) {
@@ -108,6 +108,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
   const pins = ok?.model.pins ?? [];
   const cases = ok?.model.cases ?? [];
   const characters = ok?.model.characters ?? [];
+  const castRows = buildCastRows(characters);
   const legend = ok?.model.legend ?? [];
   const gate = ok?.gate;
   const peeking = gate?.peeking ?? false;
@@ -227,6 +228,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
         <ul>
           <li><button aria-current={view === "board" ? "page" : undefined} onClick={() => setView("board")}>{t("nav.board")}</button></li>
           <li><button aria-current={view === "episodes" ? "page" : undefined} onClick={() => setView("episodes")}>{t("nav.episodes")}</button></li>
+          <li><button aria-current={view === "cast" ? "page" : undefined} onClick={() => setView("cast")}>{t("nav.cast")}</button></li>
           <li>
             <button aria-current={view === "fans" ? "page" : undefined} onClick={() => setView("fans")}>
               {t("nav.fans")} <span className="rr-noncanon">{t("nonCanon")}</span>
@@ -440,6 +442,44 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
                       </ol>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {view === "cast" && (
+          <section className="rr-episodes rr-glass" aria-label={t("castTab.aria")}>
+            <div className="rr-panel-head">
+              <h2>{t("nav.cast")}</h2>
+              <button className="rr-btn" onClick={() => setView("board")}>{t("common.back")}</button>
+            </div>
+            <div className="rr-episodes-body">
+              {!ok ? (
+                <p className="rr-empty">{canon ? t("common.noData") : t("common.loading")}</p>
+              ) : characters.length === 0 ? (
+                <p className="rr-empty">{t("castTab.empty")}</p>
+              ) : (
+                <div className="rr-castlist">
+                  <p className="rr-note">{t("castTab.note")}</p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("castTab.character")}</th>
+                        <th scope="col">{t("castTab.actor")}</th>
+                        <th scope="col" className="rr-num">{t("castTab.episodes")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {castRows.map((r) => (
+                        <tr key={r.id}>
+                          <th scope="row">{r.name}</th>
+                          <td>{r.actor ?? t("castTab.none")}</td>
+                          <td className="rr-num">{r.episodes === null ? t("castTab.none") : num(r.episodes)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>

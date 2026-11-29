@@ -60,9 +60,21 @@ export interface CharacterModel {
   id: string;
   name: string;
   role: string | null;
-  /** Actor claim (safe: the actor of a character is not a spoiler); shown when there is no current role. */
+  /** Visible actor credit (gated like any claim); shown in the cast section only, never on the strip. */
   actor: string | null;
   initials: string;
+  /** Watched episodes the character appears in (engine, gated); null when no appearance is on file. */
+  episodes: number | null;
+}
+
+/** One row of the cast section: a character with the actor and the number of watched episodes. */
+export type CastRow = Pick<CharacterModel, "id" | "name" | "actor" | "episodes">;
+
+/** Most episodes first (unknown count last), then by name. */
+export function buildCastRows(characters: CharacterModel[]): CastRow[] {
+  return characters
+    .map(({ id, name, actor, episodes }) => ({ id, name, actor, episodes }))
+    .sort((a, b) => (b.episodes ?? -1) - (a.episodes ?? -1) || a.name.localeCompare(b.name));
 }
 
 export type LegendKind = "smiley" | "landmark" | "linked" | "hover";
@@ -151,12 +163,13 @@ export function buildHomeModel(base: KnowledgeEngine, p: CoreProgress, lang: Lan
       };
     });
 
+  const appearances = engine.appearanceCounts(p);
   const characters: CharacterModel[] = entities
     .filter((e) => e.kind === "person" && val(e.id, "recurring") === "true")
     .sort(byIntro)
     .map((e) => {
       const name = val(e.id, "name") ?? t(uiOf(lang), "cast.unnamed");
-      return { id: e.id, name, role: val(e.id, "role"), actor: val(e.id, "actor"), initials: initialsOf(name) };
+      return { id: e.id, name, role: val(e.id, "role"), actor: val(e.id, "actor"), initials: initialsOf(name), episodes: appearances.get(e.id) ?? null };
     });
 
   const legend: LegendItem[] = [];
@@ -323,8 +336,7 @@ export function resolveHome(
   }
 }
 
-/** Second line of a character card: the current curated role, else "Actor: …", else nothing. */
-export function characterSubtitle(c: Pick<CharacterModel, "role" | "actor">, lang: Lang = DEFAULT_LANG): string | null {
-  if (c.role) return c.role;
-  return c.actor ? t(uiOf(lang), "cast.actor", { actor: c.actor }) : null;
+/** Second line of a character card: the current curated role in the series, else nothing (never the actor). */
+export function characterSubtitle(c: Pick<CharacterModel, "role" | "actor">, _lang: Lang = DEFAULT_LANG): string | null {
+  return c.role;
 }
