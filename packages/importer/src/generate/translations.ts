@@ -15,7 +15,7 @@ export interface OutTranslation {
 export interface EpisodeTranslations {
   doc: { translations: OutTranslation[] };
   /** `missing`: English texts that have no usable secondary-language text. */
-  stats: { titles: number; synopses: number; missing: number };
+  stats: { synopses: number; missing: number };
 }
 
 /** "es-MX" -> "es": the directory under data/canon/i18n. */
@@ -24,23 +24,21 @@ export const langDir = (locale: string): string => (locale.split(/[-_]/)[0] ?? "
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Title and synopsis translations of the generated English episodes from a second TMDB language.
+ * Synopsis translations of the generated English episodes from a second TMDB language. Episode titles are never
+ * translated: the owner keeps them in English everywhere (odd/tasks/app-v2.md S9).
  * An entry exists only when both the English text and the secondary text are non-empty; the hash is of the
  * English text exactly as written to episodes.yaml, so any later English change marks it stale.
  */
 export function generateEpisodeTranslations(english: OutEpisode[], secondary: TmdbEpisode[]): EpisodeTranslations {
   const by = new Map(secondary.map((t) => [codeOf(t.season, t.episode), t]));
   const translations: OutTranslation[] = [];
-  const stats = { titles: 0, synopses: 0, missing: 0 };
+  const stats = { synopses: 0, missing: 0 };
   for (const e of english) {
-    const t = by.get(e.code);
-    for (const field of ["title", "synopsis"] as const) {
-      if (e[field] === "") continue;
-      const text = plainText(field === "title" ? (t?.name ?? "") : (t?.overview ?? ""));
-      if (text === "") { stats.missing++; continue; }
-      translations.push({ key: e.code, field, hash: textHash(e[field]), text });
-      stats[field === "title" ? "titles" : "synopses"]++;
-    }
+    if (e.synopsis === "") continue;
+    const text = plainText(by.get(e.code)?.overview ?? "");
+    if (text === "") { stats.missing++; continue; }
+    translations.push({ key: e.code, field: "synopsis", hash: textHash(e.synopsis), text });
+    stats.synopses++;
   }
   translations.sort((x, y) => cmp(x.key, y.key) || cmp(x.field, y.field));
   return { doc: { translations }, stats };

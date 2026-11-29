@@ -18,15 +18,13 @@ const tm = (season: number, episode: number, name: string, overview: string) => 
 const english = generateEpisodes(S1, [tm(1, 1, "n", "CANARY_EN one."), tm(1, 2, "n", "")], { wikiBase: BASE, tmdbShowId: 5920 }).episodes;
 
 describe("generateEpisodeTranslations", () => {
-  it("emits title and synopsis entries keyed by episode code, hashed from the English text", () => {
+  it("emits synopsis entries keyed by episode code, hashed from the English text; episode titles stay English (S9)", () => {
     const g = generateEpisodeTranslations(english, [tm(1, 1, "CANARY_ES Piloto", " CANARY_ES uno. "), tm(1, 2, "CANARY_ES Segundo", "CANARY_ES dos.")]);
     expect(g.doc.translations).toEqual([
       { key: "S1E1", field: "synopsis", hash: textHash("CANARY_EN one."), text: "CANARY_ES uno." },
-      { key: "S1E1", field: "title", hash: textHash("Pilot"), text: "CANARY_ES Piloto" },
-      { key: "S1E2", field: "title", hash: textHash("Second One"), text: "CANARY_ES Segundo" },
       // S1E2 has no English synopsis: nothing to translate (the key would be rejected by the pipeline)
     ]);
-    expect(g.stats).toEqual({ titles: 2, synopses: 1, missing: 1 });
+    expect(g.stats).toEqual({ synopses: 1, missing: 0 });
   });
 
   it("skips empty and missing secondary texts, cleans markup, and ignores unknown episodes", () => {
@@ -53,7 +51,7 @@ describe("generateEpisodeTranslations", () => {
     expect(validate(docs, i18n)).toEqual([]);
     const r = resolveI18n(docs, i18n);
     expect(r.stale).toEqual([]);
-    expect(r.translations).toHaveLength(3);
+    expect(r.translations).toHaveLength(1);
   });
 });
 
@@ -77,7 +75,7 @@ describe("langDir / fetchEpisodeTranslations (fake fetch, no network)", () => {
     expect(urls.every((u) => u.endsWith("language=es-MX"))).toBe(true);
     expect(r?.lang).toBe("es");
     expect(r?.doc.translations.map((t) => [t.key, t.field, t.text])).toEqual([
-      ["S1E1", "synopsis", "CANARY_ES text"], ["S1E1", "title", "CANARY_ES name"],
+      ["S1E1", "synopsis", "CANARY_ES text"],
     ]);
   });
 

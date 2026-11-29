@@ -65,7 +65,7 @@ function printReport(r: Report, tmdbUsed: boolean, tr: (EpisodeTranslations & { 
   line("fans spoils_up_to per season", r.fansBySeason);
   line("fans items with unresolved links", r.fanUnresolvedLinkItems);
   line("fans items without own episode", r.fanNoOwnEpisodeItems);
-  if (tr) line(`episode translations (${tr.lang}): titles/synopses/missing`, `${tr.stats.titles}/${tr.stats.synopses}/${tr.stats.missing}`);
+  if (tr) line(`episode translations (${tr.lang}): synopses/missing`, `${tr.stats.synopses}/${tr.stats.missing}`);
   else if (tmdbUsed) line("episode translations", "skipped (no secondary-language data)");
 }
 
