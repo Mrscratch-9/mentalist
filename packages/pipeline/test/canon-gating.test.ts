@@ -115,14 +115,14 @@ describe("real canon gating at S6E12 (counts only)", () => {
     expect(bad).toBe(0);
   });
 
-  it("exposes unwatched episodes only as season, number, title, synopsis (+ watched)", () => {
+  it("exposes unwatched episodes only as season, number, title, synopsis, still (+ watched)", () => {
     const eps = engine.listEpisodes(p);
     expect(eps.length).toBe(151);
     const unwatched = eps.filter((e) => !e.watched);
     const watched = eps.filter((e) => e.watched);
     expect(watched.length).toBe(p.epIndex);
     expect(unwatched.length).toBe(151 - p.epIndex);
-    const shape = unwatched.filter((e) => Object.keys(e).sort().join() !== "number,season,synopsis,synopsisLang,title,titleLang,watched").length;
+    const shape = unwatched.filter((e) => Object.keys(e).sort().join() !== "number,season,still,synopsis,synopsisLang,title,titleLang,watched").length;
     expect(shape).toBe(0);
     // Watched episodes carry their details; unwatched ones carry no details field at all.
     expect(unwatched.filter((e) => "details" in e || "epIndex" in e).length).toBe(0);

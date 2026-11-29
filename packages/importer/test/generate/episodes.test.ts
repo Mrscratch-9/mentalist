@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateEpisodes } from "../../src/generate/episodes.ts";
 import { BASE, ep, S1 } from "./helpers.ts";
 
-const tm = (season: number, episode: number, overview: string) => ({ season, episode, name: "n", overview, airDate: null });
+const tm = (season: number, episode: number, overview: string) => ({ season, episode, name: "n", overview, airDate: null, stillPath: null });
 
 describe("generateEpisodes", () => {
   it("emits ordered episodes, cleaned titles, empty details and sources", () => {
@@ -23,6 +23,13 @@ describe("generateEpisodes", () => {
     expect(g.episodes[1]!.synopsis).toBe("");
     expect(g.sources).toContainEqual({ key: "src-tmdb-s1e1", kind: "other", url: "https://www.themoviedb.org/tv/5920/season/1/episode/1" });
     expect(g.stats.missingSynopsis).toBe(2);
+  });
+  it("carries a still file name per episode only when TMDB has a still", () => {
+    const g = generateEpisodes(S1, [{ ...tm(1, 1, "x"), stillPath: "/abc.jpg" }, tm(1, 2, "y")], { wikiBase: BASE, tmdbShowId: 5920 });
+    expect(g.episodes[0]!.still).toBe("S1E1.jpg");
+    expect("still" in g.episodes[1]!).toBe(false);
+    expect("still" in g.episodes[2]!).toBe(false);
+    expect(generateEpisodes(S1, undefined, { wikiBase: BASE }).episodes.some((e) => "still" in e)).toBe(false);
   });
   it("strips markup from the TMDB overview", () => {
     const g = generateEpisodes(S1, [tm(1, 1, "A <b>b</b> [[c]] ''d'' {{e}}<ref>r</ref> mw-x")], { wikiBase: BASE, tmdbShowId: 5920 });

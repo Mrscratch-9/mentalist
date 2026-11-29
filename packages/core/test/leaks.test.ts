@@ -209,21 +209,33 @@ describe("L11 opaque IDs", () => {
 });
 
 describe("L12 episodes", () => {
-  it("unwatched episodes expose only season, number, title, synopsis", () => {
+  it("unwatched episodes expose only season, number, title, synopsis, still", () => {
     const e = mk();
     const eps = e.listEpisodes(P(2));
     expect(eps).toHaveLength(6);
     expect(eps[0]).toEqual({
-      watched: true, epIndex: 1, season: 1, number: 1, title: "Title 1", synopsis: "Synopsis 1", details: "Details 1",
+      watched: true, epIndex: 1, season: 1, number: 1, title: "Title 1", synopsis: "Synopsis 1", details: "Details 1", still: "S1E1.jpg",
       titleLang: "en", synopsisLang: "en",
     });
     expect(eps[2]).toEqual({
-      watched: false, season: 1, number: 3, title: "Title 3", synopsis: "Synopsis 3", titleLang: "en", synopsisLang: "en",
+      watched: false, season: 1, number: 3, title: "Title 3", synopsis: "Synopsis 3", still: "S1E3.jpg", titleLang: "en", synopsisLang: "en",
     });
     expect(Object.keys(e.getEpisode(P(0), { season: 2, number: 3 })).sort())
-      .toEqual(["number", "season", "synopsis", "synopsisLang", "title", "titleLang", "watched"]);
+      .toEqual(["number", "season", "still", "synopsis", "synopsisLang", "title", "titleLang", "watched"]);
     expect(e.getEpisode(P(6), { season: 2, number: 3 })).toMatchObject({ watched: true, epIndex: 6 });
     expect(() => e.getEpisode(P(6), { season: 8, number: 8 })).toThrow(NotFoundError);
+  });
+});
+
+describe("episode stills", () => {
+  it("are exposed for watched and unwatched episodes; an episode without one has an empty still", () => {
+    const d = tiny();
+    delete d.episodes[3]!.still;
+    const db = dbWith(d);
+    const eps = new KnowledgeEngine(db).listEpisodes(P(2));
+    expect(eps.map((e) => [e.watched, e.still])).toEqual([
+      [true, "S1E1.jpg"], [true, "S1E2.jpg"], [false, "S1E3.jpg"], [false, ""], [false, "S2E2.jpg"], [false, "S2E3.jpg"],
+    ]);
   });
 });
 

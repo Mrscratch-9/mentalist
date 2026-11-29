@@ -9,8 +9,9 @@ import { parseCharacterPage, type CharacterRecord } from "./fandom/characters.ts
 import { FandomClient, type FandomPage } from "./fandom/client.ts";
 import { parseEpisodePage, type EpisodeRecord } from "./fandom/episodes.ts";
 import { assemble, collectLinkTargets, type Report } from "./generate/assemble.ts";
-import { DEFAULT_WIKI_BASE } from "./generate/common.ts";
-import type { OutEpisode } from "./generate/episodes.ts";
+import { codeOf, DEFAULT_WIKI_BASE } from "./generate/common.ts";
+import { stillFile, type OutEpisode } from "./generate/episodes.ts";
+import { downloadStills, type StillJob } from "./tmdb/stills.ts";
 import { fetchEpisodeTranslations, type EpisodeTranslations } from "./generate/translations.ts";
 import { FILE_NAMES, renderYaml, writeGenerated } from "./generate/write.ts";
 import { loadSettings } from "./settings.ts";
@@ -18,6 +19,8 @@ import { MAX_SEASON, MIN_SEASON, TmdbClient, type TmdbEpisode } from "./tmdb/cli
 
 const USAGE = "Usage: pnpm data:import [--skip-tmdb] [--offline] [--cache-dir <dir>]";
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+/** Bundled thumbnails: served as tiles://localhost/images/stills/<file> (see apps/desktop/src-tauri/src/tiles.rs). */
+const STILLS_DIR = join(ROOT, "apps", "desktop", "public", "images", "stills");
 const CHARACTER_CATEGORIES = ["Characters", "Main characters", "Recurring characters", "Minor Characters", "Side Characters"];
 
 export interface CliArgs {
@@ -142,6 +145,15 @@ async function run(args: CliArgs): Promise<number> {
   writeGenerated(join(ROOT, "data", "canon", "generated"), files);
   if (i18nFiles && translations) writeGenerated(join(ROOT, "data", "canon", "i18n", translations.lang), i18nFiles);
   printReport(report, tmdb !== undefined, translations);
+  if (tmdb) {
+    // Thumbnails ship with the app but never in git (gitignored); offline runs keep what is already there.
+    const wanted = new Set((docs["episodes.yaml"]!["episodes"] as OutEpisode[]).filter((e) => e.still).map((e) => e.code));
+    const jobs: StillJob[] = tmdb
+      .filter((e) => e.stillPath && wanted.has(codeOf(e.season, e.episode)))
+      .map((e) => ({ file: stillFile(codeOf(e.season, e.episode)), path: e.stillPath as string }));
+    const st = await downloadStills(jobs, { dir: STILLS_DIR, offline: args.offline });
+    console.log(`episode stills: ${st.downloaded} downloaded, ${st.skipped} already present, ${st.failed} failed (${(st.bytes / 1024).toFixed(0)} KiB)${args.offline ? " (offline: nothing downloaded)" : ""}`);
+  }
   console.log(`wrote ${FILE_NAMES.length} files to data/canon/generated`);
   if (translations) console.log(`wrote episodes.yaml to data/canon/i18n/${translations.lang}`);
   return 0;

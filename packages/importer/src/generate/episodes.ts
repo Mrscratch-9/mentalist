@@ -3,11 +3,16 @@ import type { EpisodeRecord } from "../fandom/episodes.ts";
 import type { TmdbEpisode } from "../tmdb/client.ts";
 import { cleanEpisodeTitle, codeOf, compareCodes, srcKey, tmdbSrcKey, wikiSrcKey, wikiUrl, type OutSource } from "./common.ts";
 
+/** `S1E1` -> `S1E1.jpg` */
+export const stillFile = (code: string): string => `${code}.jpg`;
+
 export interface OutEpisode {
   code: string;
   title: string;
   synopsis: string;
   details: string;
+  /** File name of the episode still inside the bundled stills directory; present only when TMDB has one. */
+  still?: string;
 }
 
 export interface EpisodesResult {
@@ -45,7 +50,10 @@ export function generateEpisodes(
     const t = tmdbBy.get(code);
     const synopsis = plainText(t?.overview ?? "");
     if (synopsis === "") missingSynopsis++;
-    episodes.push({ code, title: plainText(cleanEpisodeTitle(r.pageTitle)), synopsis, details: "" });
+    episodes.push({
+      code, title: plainText(cleanEpisodeTitle(r.pageTitle)), synopsis, details: "",
+      ...(t?.stillPath ? { still: stillFile(code) } : {}),
+    });
     const url = wikiUrl(opts.wikiBase, r.pageTitle, r.revid);
     sources.push({ key: srcKey(code), kind: "episode", episode: code, url });
     sources.push({ key: wikiSrcKey(code), kind: "wiki", episode: code, url });

@@ -7,6 +7,8 @@ export interface TmdbEpisode {
   name: string;
   overview: string;
   airDate: string | null;
+  /** TMDB image path of the episode still (e.g. "/abc.jpg"), null when TMDB has none. */
+  stillPath: string | null;
 }
 
 export interface TmdbClientOptions {
@@ -32,6 +34,7 @@ interface RawEpisode {
   name?: string;
   overview?: string;
   air_date?: string | null;
+  still_path?: unknown;
 }
 
 function isEpisodeList(v: unknown): v is TmdbEpisode[] {
@@ -43,7 +46,8 @@ function isEpisodeList(v: unknown): v is TmdbEpisode[] {
       return (
         typeof o === "object" && o !== null && Number.isInteger(o.season) && Number.isInteger(o.episode) &&
         typeof o.name === "string" && typeof o.overview === "string" &&
-        (o.airDate === null || typeof o.airDate === "string")
+        (o.airDate === null || typeof o.airDate === "string") &&
+        (o.stillPath === null || typeof o.stillPath === "string")
       );
     })
   );
@@ -102,6 +106,7 @@ export class TmdbClient {
         name: e.name ?? "",
         overview: e.overview ?? "",
         airDate: e.air_date ? e.air_date : null,
+        stillPath: typeof e.still_path === "string" && e.still_path.startsWith("/") ? e.still_path : null,
       }),
     );
     mkdirSync(this.cacheDir, { recursive: true });

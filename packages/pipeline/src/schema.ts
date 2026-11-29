@@ -6,6 +6,8 @@ const str = z.string().min(1);
 export const Doc = z.strictObject({
   episodes: z.array(z.strictObject({
     code: str, title: str, synopsis: z.string().default(""), details: z.string().default(""),
+    // File name of the thumbnail in the bundled stills directory; a plain name, never a path.
+    still: z.string().regex(/^S\d{1,2}E\d{1,3}\.jpg$/).optional(),
   })).default([]),
   sources: z.array(z.strictObject({
     key: str, kind: z.enum(["episode", "wiki", "other"]),

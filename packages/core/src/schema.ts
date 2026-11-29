@@ -11,6 +11,7 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     title TEXT NOT NULL,
     synopsis TEXT NOT NULL,
     details TEXT NOT NULL,
+    still TEXT NOT NULL,
     UNIQUE (season, number)
   )`,
   `CREATE TABLE entity (

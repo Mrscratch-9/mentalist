@@ -26,6 +26,8 @@ export interface EpisodeRow {
   number: number;
   title: string;
   synopsis: string;
+  /** Thumbnail file name in the bundled stills (empty when none); public like the title. */
+  still?: string;
 }
 
 export interface SeasonGroup {
@@ -34,7 +36,7 @@ export interface SeasonGroup {
 }
 
 export function episodeRow(e: EpisodeView): EpisodeRow {
-  return { watched: e.watched, season: e.season, number: e.number, title: e.title, synopsis: e.synopsis };
+  return { watched: e.watched, season: e.season, number: e.number, title: e.title, synopsis: e.synopsis, still: e.still };
 }
 
 export function listBySeason(engine: KnowledgeEngine, p: CoreProgress): SeasonGroup[] {

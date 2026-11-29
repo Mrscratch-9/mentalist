@@ -18,7 +18,7 @@ export function compile(docs: LoadedDoc[], i18n: LoadedI18n[] = []): Dataset {
   return {
     episodes: collect(docs, "episodes").map(({ r }, i) => {
       const m = CODE_RE.exec(r.code)!;
-      return { epIndex: i + 1, season: Number(m[1]), number: Number(m[2]), title: r.title, synopsis: r.synopsis, details: r.details };
+      return { epIndex: i + 1, season: Number(m[1]), number: Number(m[2]), title: r.title, synopsis: r.synopsis, details: r.details, still: r.still ?? "" };
     }),
     entities: collect(docs, "entities").map(({ r }) => ({
       id: entityId(opaque("e", r.key)), kind: r.kind, introducedIn: ep(r.introduced),

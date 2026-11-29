@@ -6,7 +6,7 @@ import {
   type Claim, type Dataset, type Entity, type EntityKind, type SqlDriver, type SqlValue,
 } from "@mentalist/core";
 import { createProgressStore, memoryStorage, PROGRESS_KEY } from "../state/progress";
-import { characterSubtitle, buildFansModel, buildHomeModel, currentBase, DEFAULT_LANG, resolveHome } from "./viewModel";
+import { caseEpisode, characterSubtitle, buildFansModel, buildHomeModel, currentBase, DEFAULT_LANG, resolveHome } from "./viewModel";
 
 function nodeDriver(): SqlDriver {
   const raw = new DatabaseSync(":memory:");
@@ -23,6 +23,7 @@ function nodeDriver(): SqlDriver {
 // Synthetic data only. Every revealed string carries a CANARY_EP_n token.
 const episodes = [1, 2, 3, 4, 5].map((n) => ({
   epIndex: n, season: 1, number: n, title: `Title ${n}`, synopsis: `Synopsis ${n}`, details: `CANARY_EP_${n} details`,
+  ...(n === 5 ? {} : { still: `S1E${n}.jpg` }),
 }));
 const ent = (id: string, kind: EntityKind, introducedIn: number): Entity =>
   ({ id, kind, introducedIn }) as Entity;
@@ -481,5 +482,41 @@ describe("T1a: language passes through (default Spanish, English fallback)", () 
     const n = buildFansModel(engine, progress(1)).notes[0]!;
     expect([n.title, n.body]).toEqual(["Teoria", "Body"]);
     expect(buildFansModel(engine, progress(1), "en").notes[0]!.title).toBe("Theory");
+  });
+});
+
+describe("T9: the selected case shows its episode (thumbnail, English title, full synopsis in the app language)", () => {
+  const tr = (targetId: string, field: "title" | "synopsis", text: string) => ({ targetId, field, lang: "es", text }) as const;
+  const withTr = (): Dataset => ({
+    ...synthetic(),
+    translations: [tr("2", "synopsis", "Sinopsis completa 2"), tr("2", "title", "Titulo 2"), tr("4", "synopsis", "Sinopsis 4")],
+  });
+
+  it("is the episode where the case is introduced: code, title, synopsis, still", () => {
+    const { engine } = setup();
+    expect(caseEpisode(engine, progress(2), "case_a", "en")).toEqual({
+      code: "1x02", title: "Title 2", synopsis: "Synopsis 2", still: "S1E2.jpg",
+    });
+  });
+
+  it("the synopsis follows the app language (English fallback); the title is always English", () => {
+    const { engine } = setup(withTr());
+    expect(caseEpisode(engine, progress(2), "case_a", "es")).toMatchObject({ title: "Title 2", synopsis: "Sinopsis completa 2" });
+    expect(caseEpisode(engine, progress(2), "case_a", "en")).toMatchObject({ title: "Title 2", synopsis: "Synopsis 2" });
+    expect(caseEpisode(setup().engine, progress(2), "case_a", "es")).toMatchObject({ synopsis: "Synopsis 2" });
+  });
+
+  it("an episode without a still has still null (no broken image)", () => {
+    const d = synthetic();
+    delete d.episodes[1]!.still;
+    expect(caseEpisode(setup(d).engine, progress(2), "case_a", "en")!.still).toBeNull();
+  });
+
+  it("a case that is not visible yet, or unknown, gives null and leaks nothing", () => {
+    const { engine } = setup(withTr());
+    expect(caseEpisode(engine, progress(3), "case_b", "es")).toBeNull();
+    expect(caseEpisode(engine, progress(2), "nope", "es")).toBeNull();
+    expect(caseEpisode(engine, progress(2), null, "es")).toBeNull();
+    expect(dump(caseEpisode(engine, progress(2), "case_a", "es"))).not.toContain("CANARY_EP");
   });
 });

@@ -27,7 +27,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 const seasonBody = {
   episodes: [
-    { season_number: 1, episode_number: 1, name: "Pilot X", overview: "Synthetic.", air_date: "2000-01-02" },
+    { season_number: 1, episode_number: 1, name: "Pilot X", overview: "Synthetic.", air_date: "2000-01-02", still_path: "/pilot.jpg" },
     { season_number: 1, episode_number: 2, name: "Two", overview: "", air_date: null },
   ],
 };
@@ -38,8 +38,8 @@ describe("TmdbClient", () => {
     const c = new TmdbClient({ apiKey: V4, showId: 5920, fetch: f, cacheDir: cacheDir() });
     const eps = await c.getSeason(1, "en-US");
     expect(eps).toEqual([
-      { season: 1, episode: 1, name: "Pilot X", overview: "Synthetic.", airDate: "2000-01-02" },
-      { season: 1, episode: 2, name: "Two", overview: "", airDate: null },
+      { season: 1, episode: 1, name: "Pilot X", overview: "Synthetic.", airDate: "2000-01-02", stillPath: "/pilot.jpg" },
+      { season: 1, episode: 2, name: "Two", overview: "", airDate: null, stillPath: null },
     ]);
     expect(calls[0]!.url).toBe("https://api.themoviedb.org/3/tv/5920/season/1?language=en-US");
     expect(calls[0]!.headers.Authorization).toBe(`Bearer ${V4}`);
@@ -172,6 +172,32 @@ describe("TmdbClient review fixes", () => {
     });
     await c.getSeason(1, "en-US");
     expect(sleeps).toEqual([3000]);
+  });
+});
+
+describe("TmdbClient stills", () => {
+  it("keeps still_path per episode; a missing or non-string one is null", async () => {
+    const { f } = fake(() => json({ episodes: [
+      { season_number: 1, episode_number: 1, name: "a", overview: "", air_date: null, still_path: "/a.jpg" },
+      { season_number: 1, episode_number: 2, name: "b", overview: "", air_date: null, still_path: null },
+      { season_number: 1, episode_number: 3, name: "c", overview: "", air_date: null },
+      { season_number: 1, episode_number: 4, name: "d", overview: "", air_date: null, still_path: 7 },
+    ] }));
+    const eps = await new TmdbClient({ apiKey: V4, showId: 5920, fetch: f, cacheDir: cacheDir() }).getSeason(1, "en-US");
+    expect(eps.map((e) => e.stillPath)).toEqual(["/a.jpg", null, null, null]);
+  });
+
+  it("a cache written before stills existed is a miss (refetched online, an error offline)", async () => {
+    const cd = cacheDir();
+    mkdirSync(cd, { recursive: true });
+    const old = [{ season: 1, episode: 1, name: "Pilot X", overview: "o", airDate: null }];
+    writeFileSync(join(cd, "5920-s1-en-US.json"), JSON.stringify(old));
+    const { f, calls } = fake(() => json(seasonBody));
+    const eps = await new TmdbClient({ apiKey: V4, showId: 5920, fetch: f, cacheDir: cd }).getSeason(1, "en-US");
+    expect(calls).toHaveLength(1);
+    expect(eps[0]!.stillPath).toBe("/pilot.jpg");
+    writeFileSync(join(cd, "5920-s1-en-US.json"), JSON.stringify(old));
+    await expect(new TmdbClient({ apiKey: V4, showId: 5920, cacheDir: cd, offline: true }).getSeason(1, "en-US")).rejects.toThrow("offline: TMDB cache missing");
   });
 });
 

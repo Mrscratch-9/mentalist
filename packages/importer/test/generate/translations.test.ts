@@ -14,7 +14,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 let n = 0;
 const cacheDir = () => join(dir, `c${n++}`);
 
-const tm = (season: number, episode: number, name: string, overview: string) => ({ season, episode, name, overview, airDate: null });
+const tm = (season: number, episode: number, name: string, overview: string) => ({ season, episode, name, overview, airDate: null, stillPath: null });
 const english = generateEpisodes(S1, [tm(1, 1, "n", "CANARY_EN one."), tm(1, 2, "n", "")], { wikiBase: BASE, tmdbShowId: 5920 }).episodes;
 
 describe("generateEpisodeTranslations", () => {

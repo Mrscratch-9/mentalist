@@ -173,6 +173,31 @@ export function buildHomeModel(base: KnowledgeEngine, p: CoreProgress, lang: Lan
   };
 }
 
+export interface CaseEpisodeModel {
+  /** e.g. "1x02" */
+  code: string;
+  /** Always the English title (S9). */
+  title: string;
+  /** The full TMDB overview in the app language (English when there is no translation). */
+  synopsis: string;
+  /** Still file name, null when the episode has none. */
+  still: string | null;
+}
+
+/**
+ * The episode a visible case belongs to (the one that introduces it) for the info panel (S8). Null when the case is
+ * unknown or not visible at `p`, so nothing of a later episode is ever read.
+ */
+export function caseEpisode(base: KnowledgeEngine, p: CoreProgress, caseId: string | null, lang: Lang = DEFAULT_LANG): CaseEpisodeModel | null {
+  if (caseId === null) return null;
+  const c = inLanguage(base, lang).listEntities(p).find((e) => e.kind === "case" && e.id === caseId);
+  if (!c) return null;
+  const own = inLanguage(base, lang).listEpisodes(p)[c.introducedIn - 1];
+  const english = inLanguage(base, "en").listEpisodes(p)[c.introducedIn - 1];
+  if (!own || !english) return null;
+  return { code: episodeCode(own.season, own.number), title: english.title, synopsis: own.synopsis, still: own.still === "" ? null : own.still };
+}
+
 export const FANS_AUTHOR = "Fandom contributors";
 export const FANS_LICENCE = "CC BY-SA 3.0 — adapted from The Mentalist Wiki";
 
@@ -250,7 +275,7 @@ export interface GateModel {
 }
 
 export type HomeResult =
-  | { kind: "ok"; model: HomeModel; gate: GateModel; groups: SeasonGroup[]; base: BaseModel | null; fans: FansModel; caseMap: CaseMapModel }
+  | { kind: "ok"; model: HomeModel; caseEpisodeOf: (caseId: string | null) => CaseEpisodeModel | null; gate: GateModel; groups: SeasonGroup[]; base: BaseModel | null; fans: FansModel; caseMap: CaseMapModel }
   | { kind: "not-found" }
   | { kind: "error" };
 
@@ -279,6 +304,7 @@ export function resolveHome(
     return {
       kind: "ok",
       model: buildHomeModel(engine, eff, lang),
+      caseEpisodeOf: (caseId) => caseEpisode(engine, eff, caseId, lang),
       groups: listBySeason(engine, eff),
       base: currentBase(engine, eff),
       fans: buildFansModel(engine, eff, lang),

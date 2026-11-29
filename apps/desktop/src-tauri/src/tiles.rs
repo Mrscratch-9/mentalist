@@ -245,12 +245,54 @@ pub fn tile_file(root: &Path, t: &TilePath) -> PathBuf {
     root.join(t.z.to_string()).join(t.x.to_string()).join(format!("{}.{ext}", t.y))
 }
 
-/// Answers a request for either tile set, else falls back to the plain-file/Range behaviour of [`respond`].
+/// Bundled image sets served as `/images/<set>/<file>.jpg` from `<tiles dir>/images/<set>/` (`public/images/<set>` in the
+/// repo; gitignored, filled by the importer). Character photos (T4) add their set here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageSet {
+    Stills,
+}
+
+impl ImageSet {
+    fn dir(self) -> &'static str {
+        match self {
+            ImageSet::Stills => "stills",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImagePath {
+    pub set: ImageSet,
+    pub file: String,
+}
+
+/// Longest accepted file name, extension included.
+const MAX_IMAGE_NAME: usize = 64;
+
+/// Parses `/images/stills/<name>.jpg` where `<name>` is ASCII letters, digits, `_` or `-`. Anything else (other set or
+/// extension, separators, dots, drive prefixes, encoded forms, extra segments, an empty or long name) is `None`.
+pub fn parse_image_path(path: &str) -> Option<ImagePath> {
+    let mut parts = path.strip_prefix("/images/")?.split('/');
+    let set = match parts.next()? {
+        "stills" => ImageSet::Stills,
+        _ => return None,
+    };
+    let file = parts.next()?;
+    if parts.next().is_some() || file.len() > MAX_IMAGE_NAME {
+        return None;
+    }
+    let stem = file.strip_suffix(".jpg")?;
+    let plain = !stem.is_empty() && stem.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-');
+    plain.then(|| ImagePath { set, file: file.to_string() })
+}
+
+/// Answers a request for either tile set or a bundled image, else falls back to the plain-file/Range behaviour of [`respond`].
 /// `dir` is the bundled tiles directory (terrain lives in `dir/terrain`), `satellite` the downloaded tiles directory.
 /// A missing or invalid tile (or an unknown satellite directory) is an immediate empty 404.
 pub fn respond_any(dir: &Path, satellite: Option<&Path>, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = request.uri().path();
-    if !(path.starts_with("/terrain/") || path.starts_with("/satellite/")) {
+    let is_image = path.starts_with("/images/");
+    if !(is_image || path.starts_with("/terrain/") || path.starts_with("/satellite/")) {
         return respond(dir, request);
     }
     if request.method() == Method::OPTIONS {
@@ -258,6 +300,20 @@ pub fn respond_any(dir: &Path, satellite: Option<&Path>, request: &Request<Vec<u
     }
     if request.method() != Method::GET {
         return empty(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    if is_image {
+        let Some(image) = parse_image_path(path) else {
+            return empty(StatusCode::NOT_FOUND);
+        };
+        // The name is validated above (plain characters only), so the join cannot leave the set directory.
+        return match std::fs::read(dir.join("images").join(image.set.dir()).join(&image.file)) {
+            Ok(body) => base(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "image/jpeg")
+                .header(header::CONTENT_LENGTH, body.len())
+                .body(body)
+                .expect("static response"),
+            Err(_) => empty(StatusCode::NOT_FOUND),
+        };
     }
     let Some(tile) = parse_tile_path(path) else {
         return empty(StatusCode::NOT_FOUND);
@@ -447,6 +503,78 @@ mod tests {
         assert_eq!(r.headers()["content-range"], format!("bytes 0-{}/{}", MAX_CHUNK - 1, MAX_CHUNK + 10));
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn image_paths_reject_more_hostile_forms() {
+        for bad in ["/images/stills/S1E1.jpg\0", "/images/stills/%2e%2e%2fS1E1.jpg", "/images/stills//S1E1.jpg",
+                    "/images/stills/S1E1.jpg.jpg/x", "/images/stills/S1.E1.jpg", "/images/Stills/S1E1.jpg", "//images/stills/S1E1.jpg"] {
+            assert_eq!(parse_image_path(bad), None, "{bad:?}");
+        }
+        assert!(parse_image_path(&format!("/images/stills/{}.jpg", "a".repeat(60))).is_some());
+    }
+
+    #[test]
+    fn image_paths_parse_only_plain_jpg_names_of_a_known_set() {
+        let ok = |set, file: &str| Some(ImagePath { set, file: file.to_string() });
+        assert_eq!(parse_image_path("/images/stills/S1E1.jpg"), ok(ImageSet::Stills, "S1E1.jpg"));
+        assert_eq!(parse_image_path("/images/stills/S7E13.jpg"), ok(ImageSet::Stills, "S7E13.jpg"));
+        for bad in [
+            "/images/stills/S1E1.png",
+            "/images/stills/S1E1.JPG",
+            "/images/stills/S1E1",
+            "/images/stills/.jpg",
+            "/images/stills/../S1E1.jpg",
+            "/images/stills/a/S1E1.jpg",
+            "/images/stills/S1E1.jpg/",
+            "/images/stills/S1 E1.jpg",
+            "/images/stills/S1E1.jpg%00",
+            "/images/stills/..%2FS1E1.jpg",
+            "/images/stills/C:S1E1.jpg",
+            r"/images/stills/\S1E1.jpg",
+            "/images/other/S1E1.jpg",
+            "/images/S1E1.jpg",
+            "/images/",
+            "/images",
+            "images/stills/S1E1.jpg",
+            "/stills/S1E1.jpg",
+        ] {
+            assert_eq!(parse_image_path(bad), None, "{bad}");
+        }
+        let long = format!("/images/stills/{}.jpg", "a".repeat(65));
+        assert_eq!(parse_image_path(&long), None);
+    }
+
+    #[test]
+    fn serves_images_as_jpeg_from_the_bundled_set_directory_and_404s_the_rest() {
+        let root = scratch("images");
+        let bundled = root.join("tiles");
+        std::fs::create_dir_all(bundled.join("images/stills")).unwrap();
+        std::fs::write(bundled.join("images/stills/S1E1.jpg"), b"JPGSTILL").unwrap();
+        std::fs::write(bundled.join("images/secret.jpg"), b"x").unwrap();
+        std::fs::write(bundled.join("a.pmtiles"), b"ABCDEFG").unwrap();
+
+        let r = respond_any(&bundled, None, &req("GET", None, "/images/stills/S1E1.jpg"));
+        assert_eq!((r.status(), r.body().as_slice()), (StatusCode::OK, &b"JPGSTILL"[..]));
+        assert_eq!(r.headers()["content-type"], "image/jpeg");
+        assert_eq!(r.headers()["content-length"], "8");
+        for missing in [
+            "/images/stills/S9E9.jpg",
+            "/images/stills/../secret.jpg",
+            "/images/stills/S1E1.png",
+            "/images/secret.jpg",
+            "/images/stills/%2e%2e/secret.jpg",
+        ] {
+            let r = respond_any(&bundled, None, &req("GET", None, missing));
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{missing}");
+            assert!(r.body().is_empty());
+        }
+        assert_eq!(respond_any(&bundled, None, &req("POST", None, "/images/stills/S1E1.jpg")).status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(respond_any(&bundled, None, &req("OPTIONS", None, "/images/stills/S1E1.jpg")).status(), StatusCode::NO_CONTENT);
+        // plain files still keep their Range behaviour
+        let r = respond_any(&bundled, None, &req("GET", Some("bytes=0-2"), "/a.pmtiles"));
+        assert_eq!((r.status(), r.body().as_slice()), (StatusCode::PARTIAL_CONTENT, &b"ABC"[..]));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn tile_paths_parse() {
         let t = |set, z, x, y| Some(TilePath { set, z, x, y });

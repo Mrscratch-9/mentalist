@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Canon } from "../data/canon";
+import { imageUrl } from "../data/images";
 import { formatNumber } from "../i18n/format";
 import { isMapMode, isMapStyle, type MapMode, type MapStyleId } from "../state/settings";
 import { isUiLang, translator, type StringKey, type UiLang } from "../i18n/strings";
@@ -15,6 +16,14 @@ import { characterSubtitle, resolveHome } from "./viewModel";
 import "./redroom.css";
 
 type View = "board" | "episodes" | "fans" | "credits" | "settings";
+
+/** Episode thumbnail: renders nothing when the episode has no still or the file is missing (no broken-image icon). */
+function EpisodeThumb({ file, alt, className }: { file: string; alt: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = failed ? null : imageUrl("stills", file);
+  useEffect(() => setFailed(false), [file]);
+  return src ? <img className={className} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : null;
+}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -107,6 +116,10 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
   const baseId = result?.kind === "ok" ? result.base?.id ?? null : null;
   const pin = pins.find((p) => p.id === selPin) ?? pins.find((p) => p.id === baseId) ?? pins[0] ?? null;
   const caseSel = cases.find((c) => c.id === selCase)?.id ?? null;
+  // The info box describes the selected case; with none selected, the case of the selected pin.
+  const panelCase = caseSel ?? pin?.caseId ?? null;
+  const panelEp = ok ? ok.caseEpisodeOf(panelCase) : null;
+  const panelTitle = pin && panelCase !== null && pin.caseId !== panelCase ? cases.find((c) => c.id === panelCase)?.title ?? pin.label : pin?.label ?? "";
 
   const caseMap = ok?.caseMap ?? null;
   const stops = caseMap?.stops ?? [];
@@ -121,8 +134,15 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
   /** Select a case and fly to its place; a case without a place keeps the camera where it is (selection still changes). */
   function goToCase(id: string) {
     setSelCase(id);
+    const place = caseMap?.stops.find((s) => s.caseId === id)?.place;
+    if (place) setSelPin(place.locationId); // the info box follows the case
     const position = caseMap ? flyTarget(caseMap, id) : null;
     if (position) setFocus({ position, seq: (focus?.seq ?? 0) + 1 });
+  }
+  /** Picking a pin (map or list) selects the case it belongs to, so the info box and the case list agree. */
+  function pickPin(id: string) {
+    setSelPin(id);
+    setSelCase(pins.find((p) => p.id === id)?.caseId ?? null);
   }
   function goToStep(i: number) {
     const next = Math.min(Math.max(i, 0), Math.max(stops.length - 1, 0));
@@ -222,7 +242,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
         <RedMap
           base={result?.kind === "ok" ? result.base?.position ?? null : null} pins={pins} selectedPin={pin?.id ?? null} linkedCase={caseSel}
           focus={focus} path={path} thread={red.thread} links={red.links}
-          reducedMotion={reduced} ariaLabel={t(mapMode === "3d" ? "map.aria" : "map.aria2d")} mapMode={mapMode} mapStyle={mapStyle} onUnavailable={() => setMapDown(true)} onSelectPin={setSelPin}
+          reducedMotion={reduced} ariaLabel={t(mapMode === "3d" ? "map.aria" : "map.aria2d")} mapMode={mapMode} mapStyle={mapStyle} onUnavailable={() => setMapDown(true)} onSelectPin={pickPin}
         />
         <div className="rr-tools rr-glass" role="group" aria-label={t("tools.aria")}>
           <button className="rr-btn" type="button" aria-pressed={chronoOn} onClick={toggleChrono}>{t("tools.chronology")}</button>
@@ -337,13 +357,23 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
                 {pin && (
                   <div className="rr-info" aria-live="polite">
                     <span className="rr-label">{t("legend.selected")}</span>
-                    <h3>{pin.label}</h3>
-                    {pin.description && <p>{pin.description}</p>}
+                    <h3>{panelTitle}</h3>
+                    {panelEp ? (
+                      <div className="rr-info-ep">
+                        <EpisodeThumb file={panelEp.still ?? ""} alt={panelEp.title} className="rr-thumb" />
+                        <p className="rr-info-title"><span className="rr-ep">{panelEp.code}</span> {panelEp.title}</p>
+                        <div className="rr-info-syn" tabIndex={0} role="group" aria-label={t("panel.episode")}>
+                          <p>{panelEp.synopsis || t("panel.noSynopsis")}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      pin.description && <p>{pin.description}</p>
+                    )}
                   </div>
                 )}
                 <ul className="rr-pinlist" aria-label={t("legend.pins")}>
                   {pins.map((p) => (
-                    <li key={p.id}><button aria-pressed={p.id === pin?.id} onClick={() => setSelPin(p.id)}>{p.label}</button></li>
+                    <li key={p.id}><button aria-pressed={p.id === pin?.id} onClick={() => pickPin(p.id)}>{p.label}</button></li>
                   ))}
                 </ul>
               </>
@@ -399,6 +429,7 @@ export function RedRoom({ canon, loadError, progress, lang, onChangeLang, mapMod
                         {g.episodes.map((e) => (
                           <li key={e.number} className={e.watched ? "ep" : "ep unwatched"}>
                             <span className="ep-num">{e.season}x{String(e.number).padStart(2, "0")}</span>
+                            <EpisodeThumb file={e.still ?? ""} alt={e.title} className="ep-thumb" />
                             <span className="ep-body">
                               <span className="ep-title">{e.title}</span>
                               {!e.watched && <span className="ep-flag">{t("episodes.notWatched")}</span>}

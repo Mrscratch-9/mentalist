@@ -21,7 +21,7 @@ function nodeDriver(): SqlDriver {
 
 const ep = (epIndex: number, season: number, number: number): Episode => ({
   epIndex, season, number,
-  title: `Title ${season}x${number}`, synopsis: `Synopsis ${season}x${number}`,
+  title: `Title ${season}x${number}`, synopsis: `Synopsis ${season}x${number}`, still: `S${season}E${number}.jpg`,
   details: `SECRET DETAILS ${season}x${number}`,
 });
 
@@ -82,7 +82,7 @@ describe("listBySeason", () => {
     const unwatched = groups.flatMap((g) => g.episodes).filter((e) => !e.watched);
     expect(unwatched).toHaveLength(4);
     for (const e of unwatched) {
-      expect(Object.keys(e).sort()).toEqual(["number", "season", "synopsis", "title", "watched"]);
+      expect(Object.keys(e).sort()).toEqual(["number", "season", "still", "synopsis", "title", "watched"]);
     }
     expect(JSON.stringify(unwatched)).not.toContain("SECRET");
   });

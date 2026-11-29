@@ -175,3 +175,11 @@ button.rr-case:hover { background: rgba(236,228,216,.08); border-color: rgba(236
 .rr-sat { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 0; }
 .rr-sat h4 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .rr-sat-bar { width: 100%; max-width: 360px; height: 8px; accent-color: var(--gold); }
+
+/* episode of the selected case in the info box (S8): the box never overflows, the synopsis scrolls inside */
+.rr-info-ep { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.rr-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: 3px; background: #0e0c0c; }
+.rr-info-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.rr-info-syn { max-height: 9.5rem; overflow-y: auto; padding-right: 4px; }
+.rr-info-syn p { white-space: pre-line; overflow-wrap: anywhere; }
+.rr-info-syn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

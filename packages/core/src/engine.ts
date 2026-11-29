@@ -9,7 +9,7 @@
  *  - claim:   revealed_in <= p AND subject visible AND (object visible if any)
  *  - supersession is shown only once superseded_in <= p (no hint before),
  *    and `replacedBy` is only given when the replacing claim is itself visible
- *  - episode: unwatched (ep_index > p) exposes only season, number, title, synopsis
+ *  - episode: unwatched (ep_index > p) exposes only season, number, title, synopsis, still
  *  - arc item: revealed_in <= p AND its referenced claim/entity visible; positions are renumbered
  *  - theory:  spoils_up_to <= p (always flagged non-canon)
  *  - translations (T1a): a text field is returned in the engine's language when a translation exists, else in
@@ -57,8 +57,8 @@ export interface ClaimView {
 export interface EntityDetail extends EntityView { claims: ClaimView[] }
 
 export type EpisodeView =
-  | ({ watched: true; epIndex: number; season: number; number: number; title: string; synopsis: string; details: string } & EpisodeLangs)
-  | ({ watched: false; season: number; number: number; title: string; synopsis: string } & EpisodeLangs);
+  | ({ watched: true; epIndex: number; season: number; number: number; title: string; synopsis: string; still: string; details: string } & EpisodeLangs)
+  | ({ watched: false; season: number; number: number; title: string; synopsis: string; still: string } & EpisodeLangs);
 
 /** Language of the returned title / synopsis (`details` is never translated). */
 export interface EpisodeLangs { titleLang: Lang; synopsisLang: Lang }
@@ -438,11 +438,11 @@ export function inLanguage(engine: KnowledgeEngine, lang: Lang): KnowledgeEngine
 // ---------- row mappers declared after the class are hoisted-safe consts below ----------
 
 interface EpRow {
-  ep_index: number; season: number; number: number; title: string; synopsis: string; watched: number;
+  ep_index: number; season: number; number: number; title: string; synopsis: string; still: string; watched: number;
   details: string | null; title_tr: number; synopsis_tr: number;
 }
 const EP_ID = "CAST(episode.ep_index AS TEXT)";
-const epSelect = (lang: Lang) => `SELECT ep_index, season, number,
+const epSelect = (lang: Lang) => `SELECT ep_index, season, number, still,
     COALESCE(${trText(lang, EP_ID, "title")}, title) AS title,
     COALESCE(${trText(lang, EP_ID, "synopsis")}, synopsis) AS synopsis,
   (${trText(lang, EP_ID, "title")}) IS NOT NULL AS title_tr,
@@ -455,10 +455,10 @@ function toEpisode(r: EpRow, lang: Lang): EpisodeView {
   if (r.watched) {
     return {
       watched: true, epIndex: r.ep_index, season: r.season, number: r.number,
-      title: r.title, synopsis: r.synopsis, details: r.details ?? "", ...langs,
+      title: r.title, synopsis: r.synopsis, still: r.still, details: r.details ?? "", ...langs,
     };
   }
-  return { watched: false, season: r.season, number: r.number, title: r.title, synopsis: r.synopsis, ...langs };
+  return { watched: false, season: r.season, number: r.number, title: r.title, synopsis: r.synopsis, still: r.still, ...langs };
 }
 
 interface TheoryRow {

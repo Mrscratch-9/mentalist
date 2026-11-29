@@ -17,6 +17,21 @@ describe("compile", () => {
     expect(d.theories[0]!.spoilsUpTo).toBe(2);
   });
 
+  it("carries the episode still file; an episode without one gets an empty string", () => {
+    const r = base();
+    (r.episodes[0] as Record<string, unknown>)["still"] = "S1E1.jpg";
+    const d = compile(loaded(r));
+    expect(d.episodes.map((e) => e.still)).toEqual(["S1E1.jpg", "", ""]);
+  });
+
+  it("an episode still must be a plain S<season>E<number>.jpg name", () => {
+    for (const bad of ["../x.jpg", "S1E1.png", "a/S1E1.jpg", "", "S1E1.jpg "]) {
+      const r = base();
+      (r.episodes[0] as Record<string, unknown>)["still"] = bad;
+      expect(() => loaded(r), bad).toThrow();
+    }
+  });
+
   it("emits opaque, stable ids with no author key text (S3)", () => {
     const a = compile(loaded(base()));
     expect(a).toEqual(compile(loaded(base())));

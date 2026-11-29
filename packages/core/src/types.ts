@@ -53,6 +53,8 @@ export interface Episode {
   synopsis: string;
   /** Gated: only exposed once the episode is watched. */
   details: string;
+  /** Thumbnail file name (public, like the title); empty or absent when there is none. */
+  still?: string;
 }
 
 /** `role_in_case(person, case, role)` is stored as a claim with this predicate. */

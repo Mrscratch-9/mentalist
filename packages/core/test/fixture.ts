@@ -15,6 +15,7 @@ export function tiny(): Dataset {
     episodes: [1, 2, 3, 4, 5, 6].map((n) => ({
       epIndex: n, season: n <= 3 ? 1 : 2, number: n <= 3 ? n : n - 3,
       title: `Title ${n}`, synopsis: `Synopsis ${n}`, details: `Details ${n}`,
+      still: `S${n <= 3 ? 1 : 2}E${n <= 3 ? n : n - 3}.jpg`,
     })),
     entities: [
       ent(ID.orla, "person", 1), ent(ID.dara, "person", 2), ent(ID.bram, "person", 4),

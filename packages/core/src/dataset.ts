@@ -6,8 +6,8 @@ import type { Dataset } from "./types.ts";
 export function loadDataset(db: SqlDriver, data: Dataset): void {
   for (const stmt of SCHEMA_STATEMENTS) db.exec(stmt);
   for (const e of data.episodes) {
-    db.exec("INSERT INTO episode VALUES (?1,?2,?3,?4,?5,?6)", [
-      e.epIndex, e.season, e.number, e.title, e.synopsis, e.details,
+    db.exec("INSERT INTO episode VALUES (?1,?2,?3,?4,?5,?6,?7)", [
+      e.epIndex, e.season, e.number, e.title, e.synopsis, e.details, e.still ?? "",
     ]);
   }
   for (const e of data.entities) {

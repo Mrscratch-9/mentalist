@@ -47,3 +47,5 @@ strong { font-weight: 600; }
 .ep-synopsis { color: var(--muted); font-size: 0.9rem; }
 .ep.unwatched { opacity: 0.7; }
 .ep-flag { color: var(--red); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.ep-thumb { flex: none; width: 8rem; aspect-ratio: 16 / 9; object-fit: cover; align-self: flex-start; border: 1px solid var(--line); border-radius: 3px; background: #0e0c0c; }
+.ep.unwatched .ep-thumb { opacity: 0.85; }

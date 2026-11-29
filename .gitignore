@@ -14,3 +14,6 @@ data/.cache/
 
 # bundled terrain tiles are fetched locally (apps/desktop/scripts/fetch-terrain.mjs), not committed
 apps/desktop/public/tiles/terrain/
+
+# bundled images (episode stills now, character photos later) are downloaded by pnpm data:import, not committed (S3)
+apps/desktop/public/images/
