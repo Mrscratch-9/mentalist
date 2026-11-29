@@ -84,7 +84,7 @@ export type PhotoSource = "fandom" | "tmdb";
 
 /** Where the photos shown come from, once each, by the file-name suffix the importer writes (-f Fandom, -t TMDB). For the credits. */
 export function photoSources(characters: Array<Pick<CharacterModel, "photo">>): PhotoSource[] {
-  const kinds = new Set(characters.map((c) => /-([ft]).jpg$/.exec(c.photo ?? "")?.[1]));
+  const kinds = new Set(characters.map((c) => /-([ft])\.jpg$/.exec(c.photo ?? "")?.[1]));
   return [...(kinds.has("f") ? (["fandom"] as const) : []), ...(kinds.has("t") ? (["tmdb"] as const) : [])];
 }
 

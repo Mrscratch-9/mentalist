@@ -507,6 +507,14 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn character_image_names_reject_backslash_drive_nul_and_dots() {
+        for bad in ["/images/characters/p-x-t.jpg\0", "/images/characters/..\\p-x-t.jpg", "/images/characters/C:p-x-t.jpg",
+                    "/images/characters/p.x-t.jpg", "/images/characters//p-x-t.jpg", "/images/characters/p-x-t.JPG"] {
+            assert_eq!(parse_image_path(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
     fn character_photos_are_a_known_image_set_with_the_same_name_guard() {
         let ok = |set, file: &str| Some(ImagePath { set, file: file.to_string() });
         assert_eq!(parse_image_path("/images/characters/p-patrick-jane-t.jpg"), ok(ImageSet::Characters, "p-patrick-jane-t.jpg"));
