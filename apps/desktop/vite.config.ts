@@ -10,6 +10,8 @@ const dropTilesFromDist = () => ({
   apply: "build" as const,
   closeBundle() {
     rmSync(resolve(import.meta.dirname, "dist/tiles"), { recursive: true, force: true });
+    // public/images (episode stills) is bundled as a Tauri resource too.
+    rmSync(resolve(import.meta.dirname, "dist/images"), { recursive: true, force: true });
   },
 });
 

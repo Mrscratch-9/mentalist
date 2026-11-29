@@ -63,6 +63,15 @@ describe("downloadStills", () => {
     expect(existsSync(d) ? readdirSync(d) : []).toEqual([]);
   });
 
+  it("a request that never answers is aborted after timeoutMs and counted as failed, writing nothing", async () => {
+    const d = dir();
+    const f = ((_u: unknown, init?: RequestInit) =>
+      new Promise<Response>((_ok, fail) => init?.signal?.addEventListener("abort", () => fail(new Error("aborted"))))) as unknown as typeof fetch;
+    const r = await downloadStills([{ file: "S1E1.jpg", path: "/a.jpg" }], { dir: d, fetch: f, timeoutMs: 50 });
+    expect(r).toEqual({ downloaded: 0, skipped: 0, failed: 1, bytes: 0 });
+    expect(existsSync(d) ? readdirSync(d) : []).toEqual([]);
+  });
+
   it("offline never calls fetch", async () => {
     const d = dir();
     const f = (async () => {

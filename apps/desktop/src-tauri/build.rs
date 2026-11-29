@@ -16,6 +16,11 @@ fn main() {
     let terrain = dir.join("terrain");
     println!("cargo:rerun-if-changed={}", terrain.display());
     let _ = std::fs::create_dir_all(&terrain);
+    // Episode stills and other images (`public/images/<set>/`, gitignored, written by `pnpm data:import`) are bundled
+    // the same way: only the directory has to exist; without files the app shows no thumbnails.
+    let images = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/images");
+    println!("cargo:rerun-if-changed={}", images.display());
+    let _ = std::fs::create_dir_all(&images);
     for name in EXTRACTS {
         let extract = dir.join(format!("{name}.pmtiles"));
         println!("cargo:rerun-if-changed={}", extract.display());

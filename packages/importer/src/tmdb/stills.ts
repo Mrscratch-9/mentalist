@@ -18,6 +18,8 @@ export interface StillsOptions {
   fetch?: typeof fetch;
   /** Never touch the network. */
   offline?: boolean;
+  /** Per-request limit; a stalled request is aborted and counted as failed (default 20 s). */
+  timeoutMs?: number;
 }
 
 export interface StillsResult { downloaded: number; skipped: number; failed: number; bytes: number }
@@ -65,7 +67,7 @@ export async function downloadStills(jobs: StillJob[], o: StillsOptions): Promis
       return;
     }
     try {
-      const r = await fetchFn(stillUrl(job.path));
+      const r = await fetchFn(stillUrl(job.path), { signal: AbortSignal.timeout(o.timeoutMs ?? 20_000) });
       if (!r.ok) throw new Error("http");
       const body = new Uint8Array(await r.arrayBuffer());
       if (!isJpeg(body)) throw new Error("not a jpeg");

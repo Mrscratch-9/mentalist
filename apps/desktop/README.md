@@ -140,3 +140,8 @@ Each recurring person is a fixed-width card (124px): the name on one line with a
 - **Keyboard**: Tab reaches the pickers, buttons, the case list (one tab stop, roving) and the chronology list; arrow keys, Home and End move inside a list (`moveIndex`), Enter activates; focus is always outlined.
 - **Chronology** (map tools): a timeline over the visible (watched) cases in episode order; stepping flies the camera case to case and draws a cream path through the places up to the current step (`chronologyPath`).
 - **Red string** (map tools, independent of chronology and of any basemap style): a red thread through the case places in chronological order plus red links between cases that share a person (current `role_in_case`) or an arc (arc item pointing at the case). In chronology mode it only reaches the current step (`redString`). Everything is built from engine views at the current progress, so hidden claims produce no thread or link; links to cases without a place are not drawn.
+
+## Episode stills (T9)
+
+- `public/images/stills/<SxEy>.jpg` (151 TMDB w300 stills, about 2.3 MiB, gitignored) are written by `pnpm data:import` (online; `--offline` downloads nothing, existing valid JPEGs are skipped, 20 s per-request timeout).
+- Served by the tiles protocol at `tiles://localhost/images/stills/<name>.jpg` (`http://tiles.localhost/...` on Windows; plain `[A-Za-z0-9_-]+.jpg` names only), browser `/images/stills/...`. `tauri.conf.json` bundles the directory; `build.rs` creates it when missing (no files = no thumbnails, the build still works); `vite build` drops `dist/images` so the stills are not embedded twice.
